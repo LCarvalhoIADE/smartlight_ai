@@ -94,6 +94,44 @@ function lugar(no, div, i, total) {
   return [1 + (i % 2) * 3, 1 + Math.floor(i / 2), 3, 1];      // três ou quatro: duas por andar
 }
 
+// RF40: lista das casas sem comunicação há mais de offline_s segundos
+function listaSemComunicacao(porCasa) {
+  const caixa = el('div', 'lista-sem');
+  const semCom = [];
+
+  for (const [no, divs] of Object.entries(porCasa)) {
+    // 1) última leitura da casa (copia a ideia da 1.ª linha de desenharCasa)
+    const ultima = Math.max(...Object.values(divs).map((l) => l.ts));
+
+    // 2) atraso = pacote.agora menos essa última leitura
+    const atraso = pacote.agora - ultima;
+
+    // 3) se o atraso for maior que pacote.offline_s, guarda { no, atraso } em semCom
+    if (atraso > pacote.offline_s) {
+      semCom.push({ no, atraso });
+    }
+  }
+
+  if (semCom.length === 0) {
+    caixa.classList.add('ok');
+    caixa.textContent = 'Todas as casas estão a comunicar.';
+    return caixa;
+  }
+
+  // 4) acrescenta à caixa um título «Sem comunicação (N)» e uma lista <ul>
+  //    com um <li> por casa: nomeCasa(no) + ', há ' + haQuanto(atraso)
+  semCom.sort((a, b) => a.no.localeCompare(b.no, 'pt', { numeric: true }));
+
+  caixa.append(el('strong', '', `Sem comunicação (${semCom.length})`));
+  const lista = el('ul');
+  for (const { no, atraso } of semCom) {
+    lista.append(el('li', '', `${nomeCasa(no)}, há ${haQuanto(atraso)}`));
+  }
+  caixa.append(lista);
+
+  return caixa;
+}
+
 // ---------- desenhar as casas ----------
 // Cada casa é um desenho SVG: um triângulo (telhado), um retângulo (paredes)
 // e um retângulo por divisão. A divisão fica mais amarela quanto mais forte o LED.
@@ -147,10 +185,14 @@ function desenharCasa(no, divs, cor) {
     const pres = !parada && Number(l.presenca) === 1;
     const escolha = escolhida && escolhida.no === no && escolhida.div === div;
 
-    const g = svg('g', { class: 'sala' + (escolha ? ' escolhida' : ''), tabindex: 0, role: 'button',
-      'aria-label': `${nomeDiv(div)}: ${parada ? 'sem leituras' : `LED ${led} %, ${pres ? 'com presença' : 'vazia'}`}` });
-    g.append(svg('rect', { x, y, width: w, height: h, fill: parada ? '#E3E9F0' : LUZ,
-      'fill-opacity': parada ? 1 : led / 100, stroke: cor, 'stroke-width': escolha ? 7 : 3 }));
+    const g = svg('g', {
+      class: 'sala' + (escolha ? ' escolhida' : ''), tabindex: 0, role: 'button',
+      'aria-label': `${nomeDiv(div)}: ${parada ? 'sem leituras' : `LED ${led} %, ${pres ? 'com presença' : 'vazia'}`}`
+    });
+    g.append(svg('rect', {
+      x, y, width: w, height: h, fill: parada ? '#E3E9F0' : LUZ,
+      'fill-opacity': parada ? 1 : led / 100, stroke: cor, 'stroke-width': escolha ? 7 : 3
+    }));
 
     const nome = svg('text', { x: x + 10, y: y + 26, class: 'sala-nome' });
     nome.textContent = nomeDiv(div);
@@ -174,6 +216,7 @@ function desenharCasas() {
   const caixa = $('casas');
   caixa.replaceChildren();
   const porCasa = agrupar(pacote.leituras, pacote.agora);
+  caixa.append(listaSemComunicacao(porCasa));
   const ids = Object.keys(porCasa).sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
 
   const porPais = {};
@@ -260,12 +303,18 @@ function desenharGrafico(leituras, fuso) {
   const dados = {
     labels: leituras.map((l) => horaLocal(fuso, l.ts)),
     datasets: [
-      { label: 'Presença', data: leituras.map((l) => Number(l.presenca) === 1 ? 100 : 0), stepped: true, fill: true,
-        backgroundColor: 'rgba(16, 35, 61, 0.10)', borderWidth: 0, pointRadius: 0 },
-      { label: 'LED (%)', data: leituras.map((l) => Number(l.led_pct) || 0), stepped: true,
-        borderColor: '#E0A100', backgroundColor: '#E0A100', borderWidth: 2, pointRadius: 0 },
-      { label: sensor === 'lux' ? 'Luz ambiente (lx)' : 'Luz ambiente (%)', data: luz, yAxisID: sensor === 'lux' ? 'lux' : 'y',
-        borderColor: '#2563A8', backgroundColor: '#2563A8', borderWidth: 2, pointRadius: 0, tension: 0.2 },
+      {
+        label: 'Presença', data: leituras.map((l) => Number(l.presenca) === 1 ? 100 : 0), stepped: true, fill: true,
+        backgroundColor: 'rgba(16, 35, 61, 0.10)', borderWidth: 0, pointRadius: 0
+      },
+      {
+        label: 'LED (%)', data: leituras.map((l) => Number(l.led_pct) || 0), stepped: true,
+        borderColor: '#E0A100', backgroundColor: '#E0A100', borderWidth: 2, pointRadius: 0
+      },
+      {
+        label: sensor === 'lux' ? 'Luz ambiente (lx)' : 'Luz ambiente (%)', data: luz, yAxisID: sensor === 'lux' ? 'lux' : 'y',
+        borderColor: '#2563A8', backgroundColor: '#2563A8', borderWidth: 2, pointRadius: 0, tension: 0.2
+      },
     ],
   };
   const escalas = {

@@ -12,7 +12,9 @@
   --texto: "Atkinson Hyperlegible", Verdana, sans-serif;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
@@ -23,21 +25,60 @@ body {
   line-height: 1.45;
 }
 
-h1, h2, h3 { font-family: var(--titulo); margin: 0; }
+h1,
+h2,
+h3 {
+  font-family: var(--titulo);
+  margin: 0;
+}
 
 /* ---------- topo ---------- */
 .topo {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   padding: 14px 20px;
   background: var(--tinta);
   color: #fff;
 }
-.marca { display: flex; align-items: center; gap: 10px; }
-.logo { width: 44px; height: 44px; background: #fff; border-radius: 50%; padding: 3px; }
-.topo h1 { font-size: 1.5rem; line-height: 1; }
-.sub { margin: 2px 0 0; color: #BFD0E6; font-size: 0.9rem; }
-.estado-pagina { margin: 0; font-size: 0.9rem; color: #BFD0E6; }
-.estado-pagina.erro { color: #FFB4AB; font-weight: 700; }
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo {
+  width: 44px;
+  height: 44px;
+  background: #fff;
+  border-radius: 50%;
+  padding: 3px;
+}
+
+.topo h1 {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.sub {
+  margin: 2px 0 0;
+  color: #BFD0E6;
+  font-size: 0.9rem;
+}
+
+.estado-pagina {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #BFD0E6;
+}
+
+.estado-pagina.erro {
+  color: #FFB4AB;
+  font-weight: 700;
+}
 
 /* ---------- disposição: casas à esquerda, detalhe à direita ---------- */
 .layout {
@@ -49,68 +90,244 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; }
   padding: 20px;
   align-items: start;
 }
+
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; padding: 14px; }
+  .layout {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
 }
 
-.casas { display: flex; flex-direction: column; gap: 26px; }
+.casas {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
 
 /* ---------- países ---------- */
 .pais-cab {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  padding-bottom: 6px; margin-bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+  margin-bottom: 12px;
   border-bottom: 2px solid var(--tinta);
 }
-.pais-cab h2 { display: flex; align-items: center; gap: 10px; font-size: 1.5rem; }
-.bandeira { width: 30px; height: 20px; border: 1px solid var(--linha); }
-.pais-hora { color: var(--tinta-2); font-size: 0.95rem; }
 
-.fila-casas { display: flex; flex-wrap: wrap; gap: 18px; }
+.pais-cab h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.5rem;
+}
+
+.bandeira {
+  width: 30px;
+  height: 20px;
+  border: 1px solid var(--linha);
+}
+
+.pais-hora {
+  color: var(--tinta-2);
+  font-size: 0.95rem;
+}
+
+.fila-casas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
 
 /* ---------- uma casa ---------- */
-.casa { flex: 1 1 300px; max-width: 420px; }
-.casa-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.casa-cab h3 { font-size: 1.15rem; color: var(--cor-casa); }
-.desenho { display: block; width: 100%; height: auto; }
+.casa {
+  flex: 1 1 300px;
+  max-width: 420px;
+}
+
+.casa-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.casa-cab h3 {
+  font-size: 1.15rem;
+  color: var(--cor-casa);
+}
+
+.desenho {
+  display: block;
+  width: 100%;
+  height: auto;
+}
 
 /* Estado da comunicação: forma + texto, não só cor */
-.comunica { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 700; }
-.comunica::before { content: ""; width: 10px; height: 10px; }
-.comunica.ok::before { background: var(--tinta); border-radius: 50%; }   /* círculo cheio */
-.comunica.sem { color: var(--alerta); }
-.comunica.sem::before { border: 2px solid var(--alerta); }                /* quadrado vazio */
+.comunica {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.comunica::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+}
+
+.comunica.ok::before {
+  background: var(--tinta);
+  border-radius: 50%;
+  /* círculo cheio */
+}
+
+
+.comunica.sem {
+  color: var(--alerta);
+}
+
+.comunica.sem::before {
+  border: 2px solid var(--alerta);
+  /* quadrado vazio */
+}
+
+
 
 /* Divisões dentro do desenho */
-.sala { cursor: pointer; }
-.sala:focus { outline: none; }
-.sala:focus rect, .sala:hover rect { stroke: var(--tinta); }
-.sala-nome { font-family: var(--titulo); font-weight: 600; font-size: 17px; fill: var(--tinta); }
-.sala-info { font-size: 13px; fill: var(--tinta); }
-.pessoa { fill: var(--tinta); }
+.sala {
+  cursor: pointer;
+}
+
+.sala:focus {
+  outline: none;
+}
+
+.sala:focus rect,
+.sala:hover rect {
+  stroke: var(--tinta);
+}
+
+.sala-nome {
+  font-family: var(--titulo);
+  font-weight: 600;
+  font-size: 17px;
+  fill: var(--tinta);
+}
+
+.sala-info {
+  font-size: 13px;
+  fill: var(--tinta);
+}
+
+.pessoa {
+  fill: var(--tinta);
+}
 
 /* ---------- detalhe ---------- */
 .detalhe {
-  position: sticky; top: 16px;
+  position: sticky;
+  top: 16px;
   background: var(--papel);
   border-top: 6px solid var(--tinta);
   padding: 16px;
 }
-@media (max-width: 900px) { .detalhe { position: static; } }
-.det-vazio { margin: 0; color: var(--tinta-2); }
-.det-casa { margin: 0; color: var(--tinta-2); font-size: 0.9rem; }
-.detalhe h2 { font-size: 1.6rem; margin-bottom: 10px; }
-.detalhe h3 { font-size: 1.05rem; margin: 18px 0 6px; padding-top: 10px; border-top: 1px solid var(--linha); }
 
-.valores { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
-.valores dt { color: var(--tinta-2); }
-.valores dd { margin: 0; font-weight: 700; }
+@media (max-width: 900px) {
+  .detalhe {
+    position: static;
+  }
+}
 
-.caixa-grafico { position: relative; height: 220px; }
-.consumo { margin: 0; }
-.consumo strong { font-family: var(--titulo); font-size: 1.4rem; }
+.det-vazio {
+  margin: 0;
+  color: var(--tinta-2);
+}
+
+.det-casa {
+  margin: 0;
+  color: var(--tinta-2);
+  font-size: 0.9rem;
+}
+
+.detalhe h2 {
+  font-size: 1.6rem;
+  margin-bottom: 10px;
+}
+
+.detalhe h3 {
+  font-size: 1.05rem;
+  margin: 18px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--linha);
+}
+
+.valores {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.valores dt {
+  color: var(--tinta-2);
+}
+
+.valores dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.caixa-grafico {
+  position: relative;
+  height: 220px;
+}
+
+.consumo {
+  margin: 0;
+}
+
+.consumo strong {
+  font-family: var(--titulo);
+  font-size: 1.4rem;
+}
 
 /* ---------- telemóvel ---------- */
 @media (max-width: 420px) {
-  .topo { padding: 10px 14px; }
-  .casa { max-width: none; }
+  .topo {
+    padding: 10px 14px;
+  }
+
+  .casa {
+    max-width: none;
+  }
+}
+
+/* ---------- RF40: casas sem comunicação ---------- */
+.lista-sem {
+  background: var(--papel);
+  border-left: 6px solid var(--alerta);
+  /* barra vermelha à esquerda */
+  padding: 10px 14px;
+  color: var(--alerta);
+}
+
+.lista-sem.ok {
+  border-left-color: var(--tinta);
+  /* tudo bem: barra azul-escura */
+  color: var(--tinta);
+}
+
+.lista-sem strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.lista-sem ul {
+  margin: 0;
+  padding-left: 20px;
 }
