@@ -64,6 +64,7 @@ function textoLuz(l) {
 // ---------- pedidos ao dados.php ----------
 async function pedir(params) {
   const r = await fetch('dados.php?' + new URLSearchParams(params), { cache: 'no-store' });
+  if (r.status === 401) { location.href = 'login.php'; throw new Error('sessão terminada'); }
   const corpo = await r.json();
   if (!r.ok) throw new Error(corpo.erro || `erro ${r.status}`);
   return corpo;

@@ -1,3 +1,4 @@
+<?php require __DIR__ . '/inc/auth.php'; exigir_sessao(); ?>
 <!doctype html>
 <html lang="pt-PT">
 <head>
@@ -29,6 +30,7 @@
     </div>
   </div>
   <p id="estado-pagina" class="estado-pagina">A carregar…</p>
+  <a class="sair" href="logout.php">Sair</a>
 </header>
 
 <main class="layout">

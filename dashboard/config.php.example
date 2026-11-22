@@ -5,4 +5,8 @@ return [
     'chave'     => 'COLOCAR_A_CHAVE_AQUI',   // vai no cabeçalho X-Chave, nunca para o browser
     'exemplo'   => true,                    // true = dados inventados, para testar sem servidor
     'offline_s' => 60,                       // segundos sem leituras até a casa ficar «sem comunicação»
+
+        'utilizadores' => [
+        'admin' => '$2y$10$SUBSTITUIR_PELO_HASH',
+    ],
 ];

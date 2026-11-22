@@ -5,7 +5,9 @@
 //                 dados.php?o=historico&no_id=no2&divisao=quarto   (últimas 24 h)
 // A chave vai no cabeçalho X-Chave e nunca chega ao browser.
 
-$cfg = require __DIR__ . '/config.php';
+require __DIR__ . '/inc/auth.php';
+exigir_sessao_api();
+$cfg = $CFG;
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
