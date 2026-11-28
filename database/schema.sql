@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS nos (
   no_id VARCHAR(32) PRIMARY KEY,
-  token VARCHAR(64) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
   descricao VARCHAR(100) NULL,
   sensor_luz VARCHAR(16) NULL,
   latitude DECIMAL(5,2) NULL,
@@ -27,4 +27,12 @@ CREATE TABLE IF NOT EXISTS leituras (
   KEY idx_no_div_id (no_id, divisao, id),
   FOREIGN KEY (no_id) REFERENCES nos(no_id)
 );
--- Sem nós por omissão. Cada nó é criado à mão, com um token próprio.
+CREATE TABLE IF NOT EXISTS acessos_falhados (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  quando TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  ip VARCHAR(45) NOT NULL,
+  rota VARCHAR(16) NOT NULL,
+  no_id VARCHAR(32) NULL,
+  KEY idx_ip_quando (ip, quando)
+);
+-- Sem nós por omissão. Cada nó é criado à mão, com o SHA-256 do seu token em token_hash.

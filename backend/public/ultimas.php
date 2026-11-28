@@ -1,9 +1,10 @@
 <?php
-// Devolve as últimas leituras. Com a chave (cabeçalho X-Chave ou parâmetro chave) vê todos os nós e com o token de um nó só vê esse nó.
+// Devolve as últimas leituras. Com a chave (cabeçalho X-Chave) vê todos os nós e com o token de um nó (cabeçalho X-Token) só vê esse nó.
 // Com por_divisao=1 devolve só a última leitura de cada divisão.
 require __DIR__ . '/db.php';
 $n = max(1, min(200, (int)($_GET['n'] ?? 20)));
 $pdo = ligar();
+limitar($pdo);
 $no = $_GET['no_id'] ?? '';
 $admin = false;
 foreach (['ADMIN_KEY', 'LEITURA_KEY'] as $v) {
@@ -11,12 +12,12 @@ foreach (['ADMIN_KEY', 'LEITURA_KEY'] as $v) {
     if ($k && hash_equals($k, chave_pedido())) $admin = true;
 }
 if (!$admin) {
-    $tok = $_GET['token'] ?? '';
-    if ($no === '' || $tok === '') resp(403, ['erro' => 'sem acesso']);
-    $st = $pdo->prepare('SELECT token FROM nos WHERE no_id = ?');
+    $tok = token_pedido();
+    if ($no === '' || $tok === '') falha($pdo, 'ultimas', $no, 403, 'sem acesso');
+    $st = $pdo->prepare('SELECT token_hash FROM nos WHERE no_id = ?');
     $st->execute([$no]);
     $r = $st->fetch();
-    if (!$r || !hash_equals($r['token'], $tok)) resp(403, ['erro' => 'sem acesso']);
+    if (!$r || !hash_equals($r['token_hash'], hash_token($tok))) falha($pdo, 'ultimas', $no, 403, 'sem acesso');
 }
 if (($_GET['por_divisao'] ?? '') === '1') {
     $filtro = $no !== '' ? 'WHERE no_id = ?' : '';

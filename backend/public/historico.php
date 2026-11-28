@@ -1,11 +1,12 @@
 <?php
 // Devolve as leituras de um nó entre duas datas (de e ate, em segundos Unix UTC), por omissão as últimas 24 horas.
-// Aceita a chave de administrador ou de leitura (cabeçalho X-Chave ou parâmetro chave) e o token do próprio nó.
+// Aceita a chave de administrador ou de leitura (cabeçalho X-Chave) e o token do próprio nó (cabeçalho X-Token).
 require __DIR__ . '/db.php';
 $no = $_GET['no_id'] ?? '';
 if ($no === '') resp(422, ['erro' => 'falta o parametro no_id']);
 $pdo = ligar();
-$st = $pdo->prepare('SELECT no_id, token, descricao, sensor_luz, latitude, longitude, fuso FROM nos WHERE no_id = ?');
+limitar($pdo);
+$st = $pdo->prepare('SELECT no_id, token_hash, descricao, sensor_luz, latitude, longitude, fuso FROM nos WHERE no_id = ?');
 $st->execute([$no]);
 $n = $st->fetch();
 $admin = false;
@@ -14,8 +15,8 @@ foreach (['ADMIN_KEY', 'LEITURA_KEY'] as $v) {
     if ($k && hash_equals($k, chave_pedido())) $admin = true;
 }
 if (!$admin) {
-    $tok = $_GET['token'] ?? '';
-    if ($tok === '' || !$n || !hash_equals($n['token'], $tok)) resp(403, ['erro' => 'sem acesso']);
+    $tok = token_pedido();
+    if ($tok === '' || !$n || !hash_equals($n['token_hash'], hash_token($tok))) falha($pdo, 'historico', $no, 403, 'sem acesso');
 }
 if (!$n) resp(404, ['erro' => 'no nao encontrado']);
 $int = function (string $nome, int $omissao) {

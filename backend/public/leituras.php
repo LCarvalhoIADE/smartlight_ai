@@ -15,11 +15,12 @@ if (!is_int($j['boot_id']) || !is_int($j['seq']) || !is_int($j['ts'])) resp(422,
 if (!is_array($j['divisoes']) || count($j['divisoes']) < 1 || count($j['divisoes']) > 8) resp(422, ['erro' => 'divisoes invalidas']);
 
 $pdo = ligar();
-$tok = $_SERVER['HTTP_X_TOKEN'] ?? '';
-$st = $pdo->prepare('SELECT token FROM nos WHERE no_id = ?');
+limitar($pdo);
+$tok = token_pedido();
+$st = $pdo->prepare('SELECT token_hash FROM nos WHERE no_id = ?');
 $st->execute([$j['no_id']]);
 $no = $st->fetch();
-if (!$no || !hash_equals($no['token'], $tok)) resp(401, ['erro' => 'token invalido']);
+if (!$no || !hash_equals($no['token_hash'], hash_token($tok))) falha($pdo, 'leituras', $j['no_id'], 401, 'token invalido');
 
 $amb = $j['ambiente'] ?? [];
 $luz_raw = isset($amb['luz_raw']) ? (int)$amb['luz_raw'] : null;
