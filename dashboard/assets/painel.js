@@ -38,6 +38,7 @@ function haQuanto(seg) {
 }
 
 function nomeCasa(no) {
+  if (((casas[no] || {}).descricao || '').toLowerCase() === 'maquete') return 'Maquete';
   const m = /^no(\d+)$/.exec(no);
   return m ? `Casa ${m[1]}` : no;
 }
@@ -382,7 +383,7 @@ async function atualizar() {
 async function iniciar() {
   try {
     const r = await pedir({ o: 'nos' });
-    for (const n of r.nos || []) casas[n.no_id] = { pais: n.pais, fuso: n.fuso };
+    for (const n of r.nos || []) casas[n.no_id] = { pais: n.pais, fuso: n.fuso, descricao: n.descricao };
   } catch (e) { /* sem país e fuso, o painel funciona na mesma com a hora de Lisboa */ }
   await atualizar();
   setInterval(atualizar, INTERVALO_MS);
