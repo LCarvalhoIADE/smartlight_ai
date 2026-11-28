@@ -1,0 +1,23 @@
+// Copia este ficheiro para config.h e preenche. NUNCA faças commit do config.h nem o partilhes.
+#pragma once
+#define WIFI_SSID     "nome_da_rede"
+#define WIFI_PASS     "password_da_rede"
+#define SERVER_URL    "https://51-178-48-58.sslip.io/leituras.php"
+// Identificação do nó: cada nó tem o seu NO_ID e o seu token (pedir ao Luís).
+#define NO_ID         "no2"
+#define NO_TOKEN      "COLOCAR_TOKEN_DO_NO"
+
+// 1 = só o corredor | 2 = corredor + quarto
+// Se o servidor responder 422 com 2 divisões, pôr 1 até o servidor aceitar o quarto.
+#define N_DIVISOES    2
+
+// 0 = HTTP (servidor local), 1 = HTTPS (servidor na cloud)
+#define USAR_HTTPS    1
+
+// Pinos do kit Freenove ESP32-S3 (ver SmartLight_Ligacoes.png)
+#define PIN_LUZ_ANA   1    // fotoresistência com divisor de 10 kΩ (mais luz = valor maior)
+#define PIN_PIR_CORREDOR 41   // PIR HC-SR501, OUT
+#define PIN_LED_CORREDOR 14
+#define PIN_TRIG      47   // HC-SR04 do quarto
+#define PIN_ECHO      21   // com divisor 1 kΩ / 2 kΩ (5 V -> 3,3 V)
+#define PIN_LED_QUARTO 12
