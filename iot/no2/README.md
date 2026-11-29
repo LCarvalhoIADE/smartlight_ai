@@ -2,7 +2,7 @@
 
 Firmware do nó 2 (Suíça), com duas divisões: corredor e quarto.
 
-Baseado no firmware do Luís (`smartlight_no` v1): o mesmo servidor, o mesmo formato JSON, o cabeçalho `X-Token`,
+Partiu do firmware do no1 (Luís) e usa o mesmo protocolo: o mesmo servidor, o mesmo formato JSON, o cabeçalho `X-Token`,
 `ts` em segundos UTC, envio de 15 em 15 s e fila offline com reenvio sem duplicados.
 Acrescenta o quarto (HC-SR04 + segundo LED), os escalões com histerese e a rampa de 1 s no LED.
 
@@ -32,9 +32,6 @@ Esquema completo em `Documentacao/2aEntrega/Img/no2_esquema.png`.
 - `Wi-Fi ligado, IP ...`
 - De 15 em 15 s: `luz=... escalao=...% | corredor: pres=... led=... | quarto: pres=... led=... dist=...cm | fila=... perdidas=0 recusadas=0`
 - `POST seq=0 -> 200 (fila=1)`
-
-Se o servidor responder **422** com duas divisões, pôr `N_DIVISOES 1` no `config.h` (envia só o corredor)
-e pedir ao Luís para o servidor aceitar o quarto.
 
 O `config.h` tem a password do Wi-Fi e o token: não vai para o repositório nem se partilha (está no `.gitignore`).
 
