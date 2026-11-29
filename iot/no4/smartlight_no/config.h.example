@@ -1,0 +1,23 @@
+// Copia este ficheiro para config.h e preenche. NUNCA faças commit do config.h nem o partilhes.
+#pragma once
+#define WIFI_SSID     "nome_da_rede"
+#define WIFI_PASS     "password_da_rede"
+#define SERVER_URL    "https://51-178-48-58.sslip.io/leituras.php"
+// Identificação do nó: cada nó tem o seu NO_ID e o seu token.
+#define NO_ID         "no4"
+#define NO_TOKEN      "COLOCAR_TOKEN_DO_NO"
+// Nome da divisão onde o nó fica (ex.: "sala", "quarto", "escritorio"), sem acentos nem espaços.
+#define DIVISAO       "sala"
+
+// Fonte de luz:
+// 0 = BH1750 (I2C, SDA 21 / SCL 22)
+// 1 = módulo de luz digital (DO: 0 = claro, 1 = escuro) no PIN_LUZ_DIG
+// 2 = sem informação de luz
+// 3 = analógica no PIN_LUZ_ANA (fotoresistência com divisor de 10 kΩ, 0..4095, mais luz = valor maior)
+#define SENSOR_LUZ    1
+
+// 0 = HTTP (servidor local), 1 = HTTPS (servidor na cloud)
+#define USAR_HTTPS    1
+
+// Pinos: kit LAFVIN (ESP32 DevKit). Não é preciso definir nada,
+// os valores por omissão são PIR 27, luz digital 34, luz analógica 35, LED 5.
