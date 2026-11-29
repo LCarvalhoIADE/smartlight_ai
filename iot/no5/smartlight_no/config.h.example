@@ -1,0 +1,21 @@
+// Copiar para config.h e preencher. O config.h nunca vai para o repositório.
+#define WIFI_SSID ""
+#define WIFI_PASS ""
+#define SERVER_URL "https://DOMINIO/leituras.php"
+#define NO_ID "no5"
+#define NO_TOKEN ""
+#define DIVISAO "sala"
+#define DIVISAO2 "quarto"
+
+// Pinos da maquete (já são os valores por omissão)
+// sala: PIR 27, LED 18   quarto: PIR 25, LED 19   I2C: SDA 21, SCL 22
+// LED_INVERTIDO 1: o LED liga entre 3V3 e o GPIO e acende com o GPIO a LOW
+
+#define SENSOR_LUZ 0
+#define USAR_INA219 1
+#define USAR_OLED 1
+#define USAR_HTTPS 1
+#define FILA_FLASH 0
+
+#define PERFIL "maquete"
+#define PUBLICAR 0
