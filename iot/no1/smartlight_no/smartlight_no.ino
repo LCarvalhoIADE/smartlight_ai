@@ -112,7 +112,7 @@ long bootId = 0;
 uint32_t proximoSeq = 0;
 
 #ifndef FILA_FLASH
-#define FILA_FLASH 1
+#define FILA_FLASH 0
 #endif
 const char* FICH_FILA = "/fila.bin";
 const char* FICH_TEMP = "/fila.tmp";
