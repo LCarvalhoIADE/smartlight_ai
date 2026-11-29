@@ -300,7 +300,7 @@ A prioridade indica a urgência de execução ou resolução. A gravidade repres
 | ID | Cenário | Procedimento | Resultado esperado | Prioridade | Requisitos |
 | --- | --- | --- | --- | --- | --- |
 | SEC-01 | HTTPS obrigatório | Tentar aceder por HTTP e repetir por HTTPS. | Ligação sem cifra não devolve dados nem permite guardar registos. | Alta | RNF08 |
-| SEC-02 | Validação do certificado TLS | Inspecionar a validação do certificado e testar certificado inválido/não confiável. | Cliente valida certificado e identidade do servidor; ligação inválida é recusada. | Alta | RNF08 |
+| SEC-02 | Validação do certificado TLS (previsto para a fase final) | Inspecionar a validação do certificado e testar certificado inválido/não confiável. | Cliente valida certificado e identidade do servidor; ligação inválida é recusada. | Alta | RNF08 |
 | SEC-03 | Palavras-passe protegidas | Inspecionar armazenamento de contas de teste. | Nenhuma palavra-passe está guardada em texto legível. | Alta | RNF09 |
 | SEC-04 | Credenciais dos equipamentos protegidas | Inspecionar armazenamento de credenciais e validar reconhecimento do equipamento. | Credenciais não estão em texto legível e equipamentos continuam reconhecidos. | Alta | RNF12 |
 | SEC-05 | Base de dados não exposta | Tentar ligação direta à porta MySQL a partir da Internet. | Ligação recusada. | Alta | RNF14 |
