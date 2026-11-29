@@ -7,7 +7,7 @@ Firmware do nó de referência, com sensor de luz BH1750 e medição da corrente
 | Componente | Pino |
 |---|---|
 | LED (resistência de 220 ohm) | GPIO5 |
-| Sensor PIR (OUT) | GPIO27 |\
+| Sensor PIR (OUT) | GPIO27 |
 | Módulo de luz digital (DO) | GPIO34 |
 | Módulo de luz analógico | GPIO35 |
 | BH1750 e INA219 (SDA e SCL) | GPIO21 e GPIO22 |
