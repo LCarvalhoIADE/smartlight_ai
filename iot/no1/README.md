@@ -1,13 +1,13 @@
 # Nó 1
 
-Firmware do nó de referência, com sensor de luz BH1750 e medição da corrente do LED com o INA219. Lê a presença e a luz, controla o LED com a regra local e envia as leituras por HTTPS para o servidor, com fila na memória e na flash para quando não há ligação.
+Firmware do nó de referência, com sensor de luz BH1750 e medição da corrente do LED com o INA219. Lê a presença e a luz, controla o LED com a regra local e envia as leituras por HTTPS para o servidor, com fila na memória para quando não há ligação. A fila tem capacidade para 5760 leituras, o que corresponde a 24 horas. O firmware tem uma opção para a copiar para a flash (FILA_FLASH), que vem desligada por omissão e fica para a fase final.
 
 ## Ligações por omissão (ESP32 DevKit)
 
 | Componente | Pino |
 |---|---|
 | LED (resistência de 220 ohm) | GPIO5 |
-| Sensor PIR (OUT) | GPIO27 |
+| Sensor PIR (OUT) | GPIO27 |\
 | Módulo de luz digital (DO) | GPIO34 |
 | Módulo de luz analógico | GPIO35 |
 | BH1750 e INA219 (SDA e SCL) | GPIO21 e GPIO22 |
