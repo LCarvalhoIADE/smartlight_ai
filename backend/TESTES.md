@@ -72,3 +72,4 @@ Níveis: **U** unitário (um ficheiro da API isolado), **I** integração (nó, 
 - Os testes T05, T09 e T10 não foram provocados. Foram falhas do servidor e os resultados foram verificados nos dados guardados.
 - As datas e os intervalos estão em hora de Lisboa. Na base de dados, o `ts` está em UTC.
 - A 04/11/2026 foi feita uma cópia da base de dados com `mysqldump` (21 MB) e criado o índice `idx_no_div_id (no_id, divisao, id)`, usado pelo `ultimas.php?por_divisao=1`. O índice `idx_no_ts (no_id, ts)`, usado pelo `historico.php`, já existia. Essa cópia foi feita à mão e o restauro não foi testado. A 10/11/2026 passou a haver uma cópia diária automática, com o restauro testado (T53).
+- Entre 18/11 às 19:59 e 19/11 às 12:32 o no2 esteve 16 h 33 min sem Wi-Fi. Não foi provocado. Quando a ligação voltou, o nó enviou as 2957 leituras de cada divisão, sem buracos na sequência nem repetições.
