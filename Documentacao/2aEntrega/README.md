@@ -69,9 +69,9 @@ A cada 15 segundos o nó envia uma leitura por divisão ao servidor, por HTTPS, 
 
 ### Estado do protótipo
 
-Há quatro nós instalados em casas de elementos do grupo, três em Portugal e um na Suíça, com cinco divisões no total. Cada nó deteta presença, mede a luz ambiente, controla os LEDs e envia uma leitura por divisão a cada 15 segundos. O servidor recebe dados de forma contínua desde 21 de outubro de 2026 e tem **947 878 leituras guardadas** (valor de 29/11, às 16:44).
+Há quatro nós instalados em casas de elementos do grupo, três em Portugal e um na Suíça, com cinco divisões no total. Cada nó deteta presença, mede a luz ambiente, controla os LEDs e envia uma leitura por divisão a cada 15 segundos. O servidor recebe dados de forma contínua desde 21 de outubro de 2026 e tem **952 803 leituras guardadas** das quatro casas (valor de 29/11, às 20:51).
 
-A estes nós junta-se a maquete de duas divisões (no5), com uma ESP32, dois sensores PIR, dois LEDs, um sensor de luz, um sensor de corrente e um ecrã OLED. É a maquete que se usa na demonstração.
+Além das casas há um nó de demonstração, a maquete de duas divisões (no5), com uma ESP32, dois sensores PIR, dois LEDs, um sensor de luz, um sensor de corrente e um ecrã OLED. É a maquete que se usa na demonstração. Não é uma casa e as suas leituras não estão incluídas na contagem acima.
 
 Os objetivos 1, 2 e 3 estão cumpridos no protótipo. O objetivo 5 está cumprido para o estado, o histórico, o consumo e os alertas de comunicação. O objetivo 4 depende da fase 2.
 
