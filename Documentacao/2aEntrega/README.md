@@ -239,7 +239,7 @@ Cada montagem tem um diagrama com as ligações da placa aos sensores, ao ecrã 
 | no2 | [no2_esquema.png](Img/no2_esquema.png) |
 | no3 | [no3_esquema.png](Img/no3_esquema.png) |
 | no4 | [no4_esquema.png](Img/no4_esquema.png) |
-| Maquete (no5) | [maquete_esquema.png](Img/maquete_esquema.png) |
+| Maquete (no5) | [no5_esquema.png](Img/no5_esquema.png) |
 
 ### no1
 
@@ -267,7 +267,7 @@ O módulo de fotorresistência é alimentado a 3,3 V e a sua saída digital DO l
 
 ### Maquete (no5)
 
-![Esquema de ligações da maquete](Img/maquete_esquema.png)
+![Esquema de ligações da maquete](Img/no5_esquema.png)
 
 Os dois PIR HC-SR501 são alimentados a 5 V. A saída do PIR da sala liga ao D27 e a do quarto ao D25. O BH1750, o ecrã OLED e o INA219 partilham o barramento I2C, com SDA no D21 e SCL no D22, e são alimentados a 3,3 V. O INA219 tem o Vin+ ao 3,3 V e o Vin- às duas resistências de 220 Ω, uma por LED, por isso mede o consumo dos dois LEDs em conjunto. Os cátodos dos LEDs ligam ao D18 (sala) e ao D19 (quarto), e os LEDs acendem com o pino a nível baixo, pelo que o firmware inverte o PWM.
 
