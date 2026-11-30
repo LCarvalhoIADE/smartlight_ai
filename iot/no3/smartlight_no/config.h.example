@@ -1,7 +1,7 @@
 // Copia este ficheiro para config.h e preenche. NUNCA faças commit do config.h nem o partilhes.
 #pragma once
-#define WIFI_SSID     "MEO-089AE0"
-#define WIFI_PASS     "65753c3159"
+#define WIFI_SSID     "nome_da_rede"
+#define WIFI_PASS     "password_da_rede"
 #define SERVER_URL    "https://51-178-48-58.sslip.io/leituras.php"
 // Identificação do nó: cada nó tem o seu NO_ID e o seu token.
 #define NO_ID         "no3"
