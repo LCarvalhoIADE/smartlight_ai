@@ -18,7 +18,7 @@ O SmartLight AI é um projeto de iluminação inteligente para casa. O sistema:
 
 - deteta presença e mede a luz ambiente através de nós ESP32, instalados em divisões de várias casas;
 - acende a luz quando é necessária e ajusta a intensidade em função da luz natural, através de PWM, mesmo sem ligação à rede;
-- mede o consumo da iluminação num nó de referência e estima o consumo nos restantes;
+- mede o consumo no no1 e na maquete e estima o consumo nos restantes nós;
 - envia as leituras por REST, sobre HTTPS, para um servidor com uma base de dados MySQL;
 - permite consultar o estado da iluminação, o histórico e o consumo num dashboard web;
 - vai usar IA para prever o consumo da iluminação e gerar alertas, o que está em desenvolvimento.
