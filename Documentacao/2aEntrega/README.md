@@ -239,7 +239,7 @@ Cada montagem tem um diagrama com as ligações da placa aos sensores, ao ecrã 
 | no2 | [no2_esquema.png](Img/no2_esquema.png) |
 | no3 | [no3_esquema.png](Img/no3_esquema.png) |
 | no4 | [no4_esquema.png](Img/no4_esquema.png) |
-| Maquete (no5) | [no5_esquema.png](Img/no5_esquema.png) |
+| Maquete (no5) | [no5_esquema.png](Img/maquete_esquema.png) |
 
 ### no1
 
