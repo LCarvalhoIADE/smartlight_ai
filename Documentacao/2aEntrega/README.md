@@ -134,7 +134,7 @@ Sem alterações em relação à 1.ª entrega.
 | no3 | Portugal | ESP32 DevKit V1 | Sensor PIR | Módulo digital, claro ou escuro | Estimado pela intensidade do LED |
 | no4 | Portugal | ESP32 DevKit V1 | Sensor PIR | Módulo digital, claro ou escuro | Estimado pela intensidade do LED |
 
-Todos os nós usam LEDs com resistência de 220 Ω, ligados diretamente aos GPIO e regulados por PWM. A medição do no1 (cerca de 5,6 mA e 18,5 mW com o LED a 100 %) serve de referência para a estimativa do consumo nos restantes nós.
+Todos os nós usam LEDs com resistência de 220 Ω, ligados diretamente aos GPIO e regulados por PWM. A medição do no1 (média de cerca de 5,4 mA e 17,9 mW com o LED a 100 %) serve de referência para a estimativa do consumo nos restantes nós.
 
 Entre 2 e 27/11, o no1 consumiu em média cerca de 21 mWh por dia (0,26 mA de corrente média), com o LED aceso cerca de 1,6 horas por dia. O dia de maior consumo foi 21/11, com 123 mWh e 7,5 horas de LED aceso.
 
@@ -188,11 +188,11 @@ O token de cada nó não fica guardado em claro: a tabela `nos` guarda só o has
 | Endpoint | Função | Acesso |
 |---|---|---|
 | `leituras.php` | Recebe as leituras dos nós | Token de cada nó |
-| `ultimas.php` | Última leitura de cada divisão | Chave de leitura ou token do nó |
+| `ultimas.php` | Últimas leituras, ou a última de cada divisão com `por_divisao=1` | Chave de leitura ou token do nó |
 | `historico.php` | Leituras de um nó num período, com paginação | Chave de leitura ou token do nó |
 | `nos.php` | País, fuso horário, coordenadas aproximadas e tipo de sensor de luz de cada casa | Chave de leitura |
 
-A base de dados tem uma cópia de segurança diária às 03:30 (UTC), com 7 dias de histórico. Os testes do servidor estão registados em `backend/TESTES.md`: 38 dos 53 testes planeados já foram feitos.
+A base de dados tem uma cópia de segurança diária às 03:30 (UTC), com 7 dias de histórico no servidor. Uma segunda cópia é descarregada todos os dias para fora do servidor. Os testes do servidor estão registados em `backend/TESTES.md`: 38 dos 53 testes planeados já foram feitos.
 
 ### Dashboard
 
@@ -283,7 +283,6 @@ Os dois PIR HC-SR501 são alimentados a 5 V. A saída do PIR da sala liga ao D27
 | 29/10 a 28/11 | Dashboard com casas por país, gráfico de 24 horas, consumo e poupança, alertas de comunicação e início de sessão | Francisco Maia |
 | 01/11 | Radar LD2410C e INA219 no no1, com a medição da corrente do LED | Luís Carvalho |
 | 01/11 a 18/12 (em curso) | Preparação dos dados para a IA: aquisição, validação do histórico, energia por hora e meteorologia | Diego Silva |
-| Novembro | Testes do servidor, 38 dos 53 planeados, registados em `backend/TESTES.md` | Luís Carvalho |
 | 07/11 a 21/11 | Plano de testes e modelo de registo de resultados (`Documentacao/tests`), alinhado com os requisitos funcionais e não funcionais a 21/11 | Ricardo Siqueira |
 | 08/11 | Atualização do servidor (Ubuntu 24.04 e Docker) | Luís Carvalho |
 | 10/11 | Revisão da especificação de requisitos: utilizadores e histórias de utilizador | Ricardo Siqueira |
@@ -291,6 +290,7 @@ Os dois PIR HC-SR501 são alimentados a 5 V. A saída do PIR da sala liga ao D27
 | 26/11 | Nó da maquete (no5) criado na base de dados e firmware preparado | Diego Silva e Luís Carvalho |
 | 28/11 | Esquema de ligações do no2 | Francisco Maia |
 | 29/11 | Firmware da maquete com duas divisões (sala e quarto), a enviar ao servidor | Diego Silva e Luís Carvalho |
+| Novembro | Testes do servidor, 38 dos 53 planeados, registados em `backend/TESTES.md` | Luís Carvalho |
 
 ## 9. Alterações à proposta e justificação
 
@@ -361,6 +361,7 @@ gantt
 | IA | Treinar e avaliar os modelos; publicar a previsão das 24 horas seguintes para o dashboard |
 | Dashboard | Meteorologia do dia e da semana; escolha do período do histórico; fim de sessão após 30 min sem atividade; previsões e alertas de consumo |
 | Nós | Guardar a fila de leituras na flash do nó, para não perder dados em cortes de Wi-Fi muito longos |
+| Servidor e segurança | Redundância do servidor, com um segundo servidor ou uma cópia adicional, e validação do certificado do servidor nos nós |
 | Testes | Fazer os testes do servidor que faltam; plano e validação de testes de ES |
 
 ### Distribuição de tarefas
