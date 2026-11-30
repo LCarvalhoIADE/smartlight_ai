@@ -275,16 +275,13 @@ Os dois PIR HC-SR501 são alimentados a 5 V. A saída do PIR da sala liga ao D27
 
 | Data | Atividade | Responsável |
 |---|---|---|
-| 19/10 a 24/10 | Nós de teste | Todos |
 | 21/10 | Servidor a receber dados e primeiro envio real do no1 | Luís Carvalho |
-| 24/10 a 01/11 | Instalação dos nós nas casas do grupo | Todos |
+| 21/10 a 01/11 | Instalação dos nós nas casas do grupo | Todos |
 | 27/10 | Manutenção do servidor com mais de uma hora e meia de leituras guardadas no no1 e enviadas depois, sem duplicados | Luís Carvalho |
 | 27/10 a 13/11 | Requisitos e UML | Todos |
 | 28/10 a 25/11 | API REST, base de dados e HTTPS, com token por nó e cópia de segurança diária | Luís Carvalho |
 | 29/10 a 28/11 | Dashboard com casas por país, gráfico de 24 horas, consumo e poupança, alertas de comunicação e início de sessão | Francisco Maia |
-| 31/10 | No4 instalado em casa e a enviar dados | Ricardo Siqueira |
 | 01/11 | Radar LD2410C e INA219 no no1, com a medição da corrente do LED | Luís Carvalho |
-| 01/11 | No2 instalado em casa: PIR no corredor e ultrassom por cima da porta do quarto | Francisco Maia |
 | 01/11 a 18/12 (em curso) | Preparação dos dados para a IA: aquisição, validação do histórico, energia por hora e meteorologia | Diego Silva |
 | Novembro | Testes do servidor, 38 dos 53 planeados, registados em `backend/TESTES.md` | Luís Carvalho |
 | 07/11 a 21/11 | Plano de testes e modelo de registo de resultados (`Documentacao/tests`), alinhado com os requisitos funcionais e não funcionais a 21/11 | Ricardo Siqueira |
@@ -337,8 +334,7 @@ gantt
     Requisitos e UML                  :done, p2, 2026-10-27, 2026-11-13
 
     section Nós
-    Nós de teste                      :done, n1, 2026-10-19, 2026-10-24
-    Nós instalados nas casas          :done, n2, 2026-10-24, 2026-11-01
+    Nós instalados nas casas          :done, n2, 2026-10-21, 2026-11-01
     Maquete de duas divisões          :active, n3a, 2026-11-26, 2026-11-30
     Fila de leituras na flash         :n3, 2026-12-01, 2027-01-09
 
