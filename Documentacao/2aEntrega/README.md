@@ -334,7 +334,7 @@ gantt
     Requisitos e UML                  :done, p2, 2026-10-27, 2026-11-13
 
     section Nós
-    Nós instalados nas casas          :done, n2, 2026-10-21, 2026-11-01
+    Instalação dos nós                :done, n2, 2026-10-21, 2026-11-01
     Maquete de duas divisões          :active, n3a, 2026-11-26, 2026-11-30
     Fila de leituras na flash         :n3, 2026-12-01, 2027-01-09
 
