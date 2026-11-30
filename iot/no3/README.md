@@ -60,7 +60,7 @@ Para recolher dados todos os dias, a placa deve ficar ligada a um carregador de 
 
 ## Ver as leituras
 
-`https://51-178-48-58.sslip.io/ultimas.php?chave=CHAVE&no_id=no3&n=50`
+`curl -H "X-Chave: CHAVE" "https://51-178-48-58.sslip.io/ultimas.php?no_id=no3&n=50"`
 A chave é enviada à parte. Não a partilhes nem a ponhas no repositório.
 
 O `config.h` tem a password do Wi-Fi e o token: não vai para o repositório nem se partilha.
