@@ -1,7 +1,10 @@
 """Testes do cálculo energético com leituras fictícias."""
-
+from ai.src.calcular_energia import calcular_total_iluminacao
+from ai.src import calcular_energia as modulo_energia
 from copy import deepcopy
-
+import csv
+import json
+import sys
 import pytest
 
 from ai.src.calcular_energia import calcular
@@ -178,3 +181,288 @@ def test_rejeita_resposta_com_mais_paginas():
 
     with pytest.raises(ValueError, match="mais=false"):
         calcular(resposta)
+
+@pytest.fixture
+def ambiente_exportacao_energia(tmp_path, monkeypatch):
+    """Isola a execução do terminal numa pasta temporária."""
+    pasta_ai = tmp_path / "ai"
+    pasta_processed = pasta_ai / "data" / "processed"
+    pasta_processed.mkdir(parents=True)
+    origem = pasta_ai / "historico.json"
+
+    resposta = {
+        "no": {"no_id": "no1"},
+        "mais": False,
+        "leituras": [
+            {"divisao": "sala", "ts": 1793577600, "corrente_ma": 0},
+            {"divisao": "sala", "ts": 1793577615, "corrente_ma": 0},
+        ],
+    }
+    origem.write_text(json.dumps(resposta), encoding="utf-8")
+    monkeypatch.setattr(modulo_energia, "AI_DIR", pasta_ai)
+
+    def executar(destino):
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "calcular_energia",
+                "--origem", str(origem),
+                "--destino", str(destino),
+            ],
+        )
+        modulo_energia.main()
+
+    return origem, pasta_processed, executar
+
+
+def test_exportacao_preserva_destino_existente(ambiente_exportacao_energia):
+    origem, pasta, executar = ambiente_exportacao_energia
+    destino = pasta / "existente.csv"
+    destino.write_bytes(b"resultado anterior\n")
+    original = origem.read_bytes()
+
+    with pytest.raises(ValueError, match="já existe"):
+        executar(destino)
+
+    assert destino.read_bytes() == b"resultado anterior\n"
+    assert origem.read_bytes() == original
+
+
+def test_exportacao_rejeita_destino_exterior(ambiente_exportacao_energia):
+    origem, pasta, executar = ambiente_exportacao_energia
+    destino = pasta.parent / "fora.csv"
+
+    with pytest.raises(ValueError, match="ai/data/processed"):
+        executar(destino)
+
+    assert not destino.exists()
+
+
+def test_exportacao_rejeita_extensao_invalida(ambiente_exportacao_energia):
+    origem, pasta, executar = ambiente_exportacao_energia
+    destino = pasta / "resultado.json"
+
+    with pytest.raises(ValueError, match="extensão"):
+        executar(destino)
+
+    assert not destino.exists()
+
+
+@pytest.mark.parametrize("corrente", [None, 0])
+def test_exportacao_distingue_ausencia_de_zero(
+    ambiente_exportacao_energia, capsys, corrente
+):
+    """Confirma a distinção tanto no CSV como na mensagem do terminal."""
+    origem, pasta, executar = ambiente_exportacao_energia
+    resposta = json.loads(origem.read_text(encoding="utf-8"))
+
+    for leitura in resposta["leituras"]:
+        leitura["corrente_ma"] = corrente
+
+    origem.write_text(json.dumps(resposta), encoding="utf-8")
+    original = origem.read_bytes()
+    destino = pasta / "resultado.csv"
+
+    executar(destino)
+
+    mensagem = capsys.readouterr().out
+    with destino.open(encoding="utf-8", newline="") as ficheiro:
+        linhas = list(csv.DictReader(ficheiro))
+
+    assert len(linhas) == 1
+    assert origem.read_bytes() == original
+    linha = linhas[0]
+
+    if corrente is None:
+        assert linha["energia_mWh"] == ""
+        assert linha["energia_Wh"] == ""
+        assert int(linha["segundos_integrados"]) == 0
+        assert int(linha["segundos_excluidos"]) == 15
+        assert "nenhum valor calculado" in mensagem
+        assert "0.000000 mWh" not in mensagem
+    else:
+        assert float(linha["energia_mWh"]) == 0
+        assert float(linha["energia_Wh"]) == 0
+        assert int(linha["segundos_integrados"]) == 15
+        assert int(linha["segundos_excluidos"]) == 0
+        assert "0.000000 mWh" in mensagem
+        assert "nenhum valor calculado" not in mensagem
+
+@pytest.fixture
+def caso_total():
+    """Dados fictícios; corrente repetida no quarto para detetar duplicação."""
+    inicio = 1793577600
+    resposta = {
+        "no": {"no_id": "no5"},
+        "mais": False,
+        "leituras": [
+            {
+                "divisao": d,
+                "ts": inicio + s,
+                "corrente_ma": 12.4,
+                "led_pct": None,
+            }
+            for s in (0, 15, 30)
+            for d in ("sala", "quarto")
+        ],
+    }
+    opcoes = dict(
+        no_esperado="no5",
+        divisao_origem="sala",
+        divisoes_abrangidas=["sala", "quarto"],
+        inicio_utc="2026-11-02T00:00:00+00:00",
+    )
+    return resposta, opcoes
+
+
+def test_total_sem_dupla_contagem_e_sem_alterar_entrada(caso_total):
+    resposta, opcoes = caso_total
+    original = deepcopy(resposta)
+
+    hora = calcular_total_iluminacao(resposta, **opcoes)[0]
+
+    assert hora["energia_mWh"] == pytest.approx(
+        3.3 * 12.4 * 30 / 3600
+    )
+    assert hora["segundos_integrados"] == 30
+    assert hora["divisao"] == "total_iluminacao"
+    assert hora["ambito_energia"] == "total_iluminacao"
+    assert hora["divisao_origem_corrente"] == "sala"
+    assert set(json.loads(hora["divisoes_abrangidas"])) == {
+        "sala", "quarto"
+    }
+    assert hora["origem_energia"] == "corrente_medida_tensao_assumida"
+    assert resposta == original
+
+
+def test_total_nao_integra_intervalo_que_cruza_corte(caso_total):
+    resposta, opcoes = caso_total
+    opcoes["inicio_utc"] = "2026-11-02T00:00:10+00:00"
+
+    hora = calcular_total_iluminacao(resposta, **opcoes)[0]
+
+    # Só integra 00:00:15 a 00:00:30.
+    assert hora["segundos_integrados"] == 15
+    assert hora["energia_mWh"] == pytest.approx(
+        3.3 * 12.4 * 15 / 3600
+    )
+
+
+@pytest.mark.parametrize("corrente,esperado", [(None, None), (0, 0)])
+def test_total_distingue_corrente_ausente_e_zero(
+    caso_total, corrente, esperado
+):
+    resposta, opcoes = caso_total
+    for leitura in resposta["leituras"]:
+        if leitura["divisao"] == "sala":
+            leitura["corrente_ma"] = corrente
+
+    hora = calcular_total_iluminacao(resposta, **opcoes)[0]
+
+    assert hora["energia_mWh"] == esperado
+    assert hora["segundos_integrados"] == (
+        0 if corrente is None else 30
+    )
+
+
+def test_total_exclui_intervalo_longo(caso_total):
+    resposta, opcoes = caso_total
+    resposta["leituras"] = [
+        resposta["leituras"][0],
+        resposta["leituras"][4],
+    ]
+    resposta["leituras"][1]["ts"] += 25
+
+    hora = calcular_total_iluminacao(resposta, **opcoes)[0]
+
+    assert hora["segundos_integrados"] == 0
+    assert hora["segundos_excluidos"] == 55
+    assert hora["energia_mWh"] is None
+
+
+def test_total_ponto_isolado_nao_cria_energia(caso_total):
+    resposta, opcoes = caso_total
+    resposta["leituras"] = resposta["leituras"][:1]
+
+    hora = calcular_total_iluminacao(resposta, **opcoes)[0]
+
+    assert hora["energia_mWh"] is None
+    assert hora["cobertura_proporcao"] == 0
+
+
+def test_total_rejeita_duplicado_na_origem(caso_total):
+    resposta, opcoes = caso_total
+    resposta["leituras"].append(dict(resposta["leituras"][0]))
+
+    with pytest.raises(ValueError, match="duplicado"):
+        calcular_total_iluminacao(resposta, **opcoes)
+
+
+def test_total_rejeita_no_incorreto(caso_total):
+    resposta, opcoes = caso_total
+    opcoes["no_esperado"] = "no1"
+
+    with pytest.raises(ValueError, match="nó"):
+        calcular_total_iluminacao(resposta, **opcoes)
+
+
+@pytest.mark.parametrize(
+    "inicio",
+    [
+        "invalido",
+        "2026-11-02T00:00:00",
+        "2026-11-02T00:00:00.5+00:00",
+    ],
+)
+def test_total_rejeita_corte_invalido(caso_total, inicio):
+    resposta, opcoes = caso_total
+    opcoes["inicio_utc"] = inicio
+
+    with pytest.raises(ValueError, match="Início"):
+        calcular_total_iluminacao(resposta, **opcoes)
+
+
+@pytest.mark.parametrize(
+    "divisoes",
+    [["quarto"], ["sala", "sala"], "sala"],
+)
+def test_total_rejeita_ambito_invalido(caso_total, divisoes):
+    resposta, opcoes = caso_total
+    opcoes["divisoes_abrangidas"] = divisoes
+
+    with pytest.raises(ValueError, match="Divisões"):
+        calcular_total_iluminacao(resposta, **opcoes)
+
+
+def test_total_sem_dados_posteriores_nao_inventa_resultado(caso_total):
+    resposta, opcoes = caso_total
+    opcoes["inicio_utc"] = "2026-11-03T00:00:00+00:00"
+
+    with pytest.raises(ValueError, match="Sem leituras"):
+        calcular_total_iluminacao(resposta, **opcoes)
+
+
+@pytest.mark.parametrize("segundo,integrados", [(0, 3600), (10, 3570)])
+def test_total_corte_respeita_cobertura_horaria(
+    caso_total, segundo, integrados
+):
+    resposta, opcoes = caso_total
+    resposta["leituras"] = [
+        {
+            "divisao": "sala",
+            "ts": 1793577600 + s,
+            "corrente_ma": 6.2,
+        }
+        for s in range(0, 3601, 30)
+    ]
+    opcoes["inicio_utc"] = (
+        f"2026-11-02T00:00:{segundo:02d}+00:00"
+    )
+
+    hora = calcular_total_iluminacao(resposta, **opcoes)[0]
+
+    assert hora["segundos_integrados"] == integrados
+    assert hora["cobertura_proporcao"] == pytest.approx(
+        integrados / 3600
+    )
