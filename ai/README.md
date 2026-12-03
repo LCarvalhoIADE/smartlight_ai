@@ -2,23 +2,25 @@
 
 ## Objetivo
 
-Prever o consumo energético da iluminação a partir do histórico
-dos nós e de dados meteorológicos da Open-Meteo.
+Prever o consumo energético da iluminação para o dia civil local
+seguinte, preservando a identificação da instalação e da divisão
+ou do conjunto de circuitos efetivamente medido.
 
-Está prevista a comparação de:
-- Referência simples: consumo da mesma hora do dia anterior.
-- Regressão Linear.
-- Random Forest.
+A referência funcional utilizada na preparação é uma emissão
+às 20h locais. O dia alvo é delimitado pelas duas meias-noites
+locais seguintes, podendo conter 23, 24 ou 25 intervalos horários.
 
-A avaliação será feita com MAE (Erro Médio Absoluto),
-respeitando a ordem temporal dos dados de treino e teste.
+Está prevista a comparação entre uma referência histórica simples,
+Regressão Linear e Random Forest, com MAE e avaliação temporal.
+
+A Fase 2, relativa aos modelos, ainda não foi iniciada.
 
 ## Estado atual
 
 - Ambiente Python e dependências configurados.
 - Amostra JSON de 50 leituras do no3 preservada.
 - Exportação TSV recebida com 118 492 registos de no1, no2 e no3.
-- Pipeline atual aplicado às 33 190 leituras do no3.
+- Pipeline inicial aplicado às 33 190 leituras do no3 do histórico de 24–30/10/2026.
 - Importação TSV com seleção do nó e conversão dos tipos.
 - Preparação compatível com hora ausente e luminosidade nula.
 - Análise de nulos, intervalos e possíveis interrupções.
@@ -30,15 +32,33 @@ respeitando a ordem temporal dos dados de treino e teste.
 - Processadas 5 734 leituras da sala do no1 relativas a 02/11/2026.
 - Produzidos 24 resumos energéticos horários.
 - Treino e avaliação dos modelos ainda pendentes.
-- Aquisição meteorológica automática pela API ainda não implementada.
+- Aquisição meteorológica pela API implementada em módulos próprios, distinguindo meteorologia histórica de previsões para o dia seguinte.
 - 178 testes automáticos aprovados na execução de 09/11/2026.
 - Aquisição do histórico SmartLight por nó e período, com autenticação
   pelo cabeçalho X-Chave e paginação.
-- Validação reutilizável do histórico: estrutura, timestamps,
-  duplicados, intervalos e cobertura temporal.
+- Validação reutilizável do histórico: estrutura, timestamps, duplicados, intervalos e cobertura temporal.
   - 215 testes automáticos aprovados na execução de 11/11/2026.
-- Estimativa energética por PWM implementada e verificada no no3,
-  com potência de referência assumida e explicitamente identificada.
+- Estimativa energética por PWM implementada e verificada no no3, com potência de referência assumida e explicitamente identificada.
+- Validação de recebido_ts e identificação de disponibilidade desconhecida
+  nos históricos antigos.
+- Seleção de leituras disponíveis na emissão e recálculo da energia
+  nos segmentos selecionados, sem unir lacunas.
+- Seleção de previsões meteorológicas por nó, dia alvo, corte e idade.
+- Preparação de entradas por hora futura e associação posterior dos alvos.
+- Verificação de configurações históricas explicitamente fornecidas.
+- Caso integrado do no3 com 24 entradas e 24 alvos disponíveis
+  para 18/11/2026, preservando a configuração e a origem estimada.
+- Verificações adicionais das entradas do no1 e das duas divisões do no2.
+- Função específica para o total da iluminação do no5; integração
+  desse âmbito no dataset ainda pendente.
+- Último resultado comunicado da suite completa: 573 testes aprovados.
+
+Os resultados iniciais acima são preservados como referências históricas.
+O caso integrado do no3 possui histórico de entrada limitado e não
+comprova suficiência estatística para treino.
+
+A Fase 1 encontra-se em consolidação documental.
+A Fase 2 ainda não foi iniciada.
 
 ## Organização
 
@@ -56,6 +76,17 @@ ser publicados no Git.
 
 Executar na raiz do repositório, com ai/.venv ativo.
 Os ficheiros de dados reais devem existir localmente.
+
+Os exemplos seguintes preservam os caminhos e períodos utilizados
+nas verificações anteriores. Alguns comandos iniciais usam fontes
+predefinidas do no3.
+
+Nos módulos que recusam substituir ficheiros, uma nova exportação
+exige um destino ainda inexistente. Não apagar resultados anteriores
+apenas para repetir um exemplo.
+
+Os comandos de aquisição contactam serviços externos quando executados.
+A sua existência não implica agendamento automático.
 
 Importar o histórico do no3 e mostrar as contagens:
 
@@ -164,6 +195,14 @@ O limite pode ser alterado através de --limite-intervalo.
 Não modifica o ficheiro original nem cria ficheiros de saída.
 A cobertura temporal não equivale à cobertura energética.
 
+Apresenta também recebido_ts ausente, nulo ou disponível,
+as diferenças entre receção e medição e as chegadas inconsistentes.
+
+Históricos sem recebido_ts continuam aceites para análise histórica,
+mas a disponibilidade passada das leituras permanece desconhecida.
+
+Este comando não aplica o filtro de disponibilidade para uma emissão.
+
 ### Limitações da aquisição
 
 A paginação utiliza OFFSET. Alterações no histórico durante a consulta
@@ -173,8 +212,12 @@ fotografia imutável da base de dados.
 Se ocorrer uma falha, a aquisição é interrompida. Não existe ainda
 retoma automática nem repetição automática dos pedidos.
 
-Os módulos de aquisição e validação não consultam a Open-Meteo.
-A meteorologia já preparada continua associada exclusivamente ao no3.
+adquirir_historico.py e validar_historico.py não consultam a Open-Meteo.
+A aquisição meteorológica utiliza módulos próprios.
+
+O conjunto meteorológico inicial de outubro pertence ao no3.
+As aquisições posteriores devem preservar a identificação do nó,
+da localização e do período, sem reutilização automática entre instalações.
 
 ### Analisar a cobertura energética
 
@@ -235,8 +278,12 @@ Confirmar que o destino está ignorado pelo Git antes da execução.
 A referência de 17,9 mW foi assumida para esta execução do no3;
 não constitui uma calibração desta instalação.
 
-O seletor preparar_alvo_energia.py ainda aceita apenas energia
-obtida de corrente medida com tensão assumida.
+preparar_alvo_energia.py aceita energia obtida de corrente medida
+com tensão assumida e estimativa por PWM.
+
+Preserva a origem energética e a referência aplicável.
+Os campos de referência não aplicáveis ficam vazios.
+A seleção não transforma uma estimativa numa medição física.
 
 ## Entrada e saída
 
@@ -256,14 +303,36 @@ A função preparar valida algumas regras dos dados, rejeita duplicados
 por (no_id, divisao, ts), ordena as leituras e acrescenta data_utc.
 É reutilizada pela análise e pela agregação.
 
-Os originais são preservados. Cada CSV é substituído quando se executa
-a operação correspondente. A saída do histórico é separada da amostra.
+Os originais são preservados. A saída do histórico é separada da amostra.
+
+Alguns scripts iniciais substituem os seus CSV de saída.
+calcular_energia.py passou a recusar destinos existentes.
+Os restantes módulos devem ser consultados individualmente:
+não existe uma regra única de substituição para todos os comandos.
 
 O campo hora é opcional. Quando não existe na entrada, fica None.
 O instante UTC é sempre calculado a partir de ts.
 
 NULL e células vazias nos campos de luminosidade do TSV são convertidos
 para None. No CSV, None é representado por uma célula vazia.
+
+Os caminhos meteorológicos seguintes correspondem à validação inicial do no3 de outubro e são preservados como exemplos históricos.
+
+O caso integrado posterior do no3 produziu, em ai/data/processed/:
+
+- no3_entradas_emissao_2026-11-17_configurada.csv;
+- no3_alvos_2026-11-18_configurados.csv;
+- no3_entradas_com_alvos_emissao_2026-11-17_configurada.csv.
+
+Representam 24 entradas para o dia alvo 18/11 e a associação
+posterior de 24 alvos disponíveis, com configuração identificada.
+
+As entradas originais foram preservadas.
+O CSV associado contém alvos e informação de controlo, pelo que
+não deve ser utilizado integralmente como matriz de preditores.
+
+Os dados reais permanecem locais e fora do Git.
+
 Meteorologia original:
 - ai/data/raw/no3_meteo_2026-10-24_2026-10-30.json
 
@@ -277,13 +346,75 @@ O cruzamento utiliza leituras.tsv e o JSON meteorológico.
 Os dados diários permanecem no JSON original e ainda não são validados
 nem utilizados no cruzamento.
 
+Os módulos acrescentados posteriormente podem ser consultados
+com --help, sem adquirir dados nem exportar resultados:
+
+```powershell
+# Aquisição de meteorologia histórica por localização do nó.
+python -m ai.src.adquirir_meteorologia --help
+
+# Cruzamento dos alvos com meteorologia histórica.
+python -m ai.src.cruzar_alvo_meteorologia --help
+
+# Aquisição e seleção de previsões meteorológicas.
+python -m ai.src.adquirir_previsao_meteorologica --help
+python -m ai.src.selecionar_previsao_meteorologica --help
+
+# Disponibilidade dos sensores e recálculo da energia histórica.
+python -m ai.src.selecionar_leituras_disponiveis --help
+python -m ai.src.preparar_energia_disponivel --help
+
+# Associação das fontes e preparação das entradas futuras.
+python -m ai.src.preparar_contexto_emissao --help
+python -m ai.src.preparar_dataset_entradas --help
+
+# Associação dos alvos depois da ocorrência das horas.
+python -m ai.src.associar_alvos_energia --help
+
+# Verificação da configuração nas entradas e nos alvos.
+python -m ai.src.verificar_configuracao_historica entradas --help
+python -m ai.src.verificar_configuracao_historica alvos --help
+```
+
+A preparação utiliza inicialmente:
+
+- Margem dos sensores de cinco minutos.
+- Margem meteorológica de cinco minutos, independente da dos sensores.
+- Idade máxima da aquisição meteorológica de 12 horas relativamente
+  à emissão.
+- Janela histórica de sete dias.
+- Limite de integração entre leituras de 30 segundos.
+
+Estes parâmetros são configuráveis e provisórios.
+
+As entradas históricas exigem:
+
+    ts <= recebido_ts <= corte
+
+A energia é recalculada após a seleção, preservando segmentos e lacunas.
+Uma hora completa exige 3 600 segundos integrados.
+
+A janela histórica termina na fronteira horária anterior ou coincidente
+com o corte dos sensores. A janela inicial corresponde a 168 horas
+decorridas; o dia alvo, por sua vez, respeita as meias-noites locais
+e pode conter 23, 24 ou 25 horas.
+
+A previsão meteorológica deve pertencer ao mesmo nó e dia alvo,
+respeitar o corte inclusivo e a idade máxima.
+A idade refere-se à aquisição, não à execução do modelo meteorológico.
+Meteorologia histórica não substitui previsões indisponíveis.
+
+Os alvos futuros são associados posteriormente e não recebem
+o corte da emissão aplicado às entradas.
+Os campos alvo_* e qa_* não devem ser utilizados como preditores.
+
 ## Limitações atuais
 
 - A amostra é pequena e destina-se a validar o processamento.
 - No histórico digital do no3, luz_pct é nulo.
 - Os valores nulos são preservados, ficando vazios no CSV.
 - led_pct indica a intensidade comandada ao LED, não energia medida.
-- O cálculo energético atual usa corrente medida pelo INA219 do no1 e tensão assumida constante de 3,3 V.
+- O cálculo baseado em corrente foi verificado no no1 com tensão assumida de 3,3 V. No no5, a corrente abrange conjuntamente os dois LEDs e exige identificação explícita do âmbito total.
 - O resultado representa o circuito de iluminação, incluindo LED e resistência.
 - A integração por trapézios assume variação linear da potência entre leituras consecutivas.
 - O limite de 30 segundos é uma hipótese provisória e configurável.
@@ -292,9 +423,9 @@ nem utilizados no cruzamento.
 - Os períodos exteriores à primeira e à última leitura ficam sem estimativa.
 - A média de aproximadamente 70 ms do INA219 pode produzir efeitos transitórios após alterações do PWM, segundo o responsável pelo firmware.
 - As correntes medidas são preservadas, incluindo valores positivos quando led_pct é zero.
-- A estimativa energética por PWM para os restantes nós está pendente de implementação.
-- A integração meteorológica é local e histórica, limitada ao no3.
-- A correspondência entre o JSON meteorológico e a localização do no3 é configurada manualmente; o código não verifica essa localização.
+- A estimativa por PWM está implementada, foi verificada no no3 e utilizada na preparação das entradas do no2. As referências de 17,9 mW no no3 e 18,5 mW por LED no no2 são assumidas, sem calibração individual.
+- O cruzamento meteorológico inicial é local, histórico e específico do no3. Os módulos posteriores permitem aquisição por nó e seleção de previsões meteorológicas elegíveis.
+- No fluxo meteorológico inicial, a associação da localização ao no3 foi manual. Nas aquisições posteriores, a localização fornecida deve corresponder à instalação e ao período analisado.
 - Meteorologia histórica não representa uma previsão disponível antecipadamente. O conjunto cruzado destina-se à análise do passado.
 - Os dados diários ainda não foram validados nem integrados.
 - Cruzar uma hora parcial do ESP32 com meteorologia não completa as leituras em falta.
@@ -303,15 +434,22 @@ nem utilizados no cruzamento.
 - Um resumo horário não comprova que a hora está completa.
 - A proporção de leituras com presença não representa o tempo exato de ocupação.
 - Os testes verificam regras do código, não a precisão dos sensores.
-- Os comandos de análise e agregação processam atualmente o no3, a integração dos restantes nós está pendente.
+- Os comandos iniciais de análise e agregação continuam orientados para os exemplos do no3. Os módulos posteriores recebem nó e divisão quando aplicável; a validação real varia por instalação.
 - Intervalos superiores a 30 segundos geram alertas configuráveis, mas não confirmam perda de dados.
 - A análise cobre apenas os intervalos internos dos dados disponíveis.
 - O histórico do no3 abrange 24 a 30 de outubro de 2026, com dias parciais.
-- luz_raw tem 2 519 valores ausentes no histórico do no3.
+- luz_raw tem 2 519 valores ausentes no histórico do no3. Esta contagem não descreve as aquisições posteriores de novembro.
 - hora ausente no TSV não significa ausência de timestamp.
 - numero_leituras_luz_raw conta valores disponíveis, não medições fisicamente validadas.
-- As regras específicas para sensores avariados, valores negativos e mudanças de unidades ainda não estão implementadas.
+- A validação física permanece parcial e varia por campo e módulo. A verificação da configuração histórica não descobre automaticamente avarias ou mudanças de unidades. O tratamento de correntes inválidas não implica validação completa dos restantes sensores.
 - Não se devem misturar luminosidade digital, valores analógicos e lux.
+- Históricos sem recebido_ts não comprovam disponibilidade numa emissão.
+- O caso integrado do no3 tem histórico de entrada limitado, apesar de possuir 24 alvos disponíveis.
+- No no4, permanecem pendentes a divisão ativa, os períodos de estabilidade e a referência energética.
+- No no5, calcular_total_iluminacao utiliza a corrente conjunta transportada no registo da sala; não calcula energia individual de cada divisão.
+- A tensão do no5 é assumida como 3,3 V. O corte provisório de qualidade de 30/11 às 22h UTC não representa uma alteração física.
+- A interpretação de led_pct no firmware final do no5 continua por confirmar; o cálculo pela corrente conjunta não depende dele.
+- A integração do total do no5 no dataset permanece pendente. Não foi autorizada a mistura com os históricos residenciais.
 
 ## Implementação e testes
 
@@ -331,7 +469,7 @@ Nesta componente, os testes automáticos verificam:
 - Configuração do limite e rejeição de limites inválidos.
 - Preservação da entrada durante a análise.
 
-Resultado: 235 testes automáticos aprovados.
+Resultado: 573 testes automáticos aprovados.
 
 - 27 de importação TSV.
 - 16 no ficheiro de preparação.
@@ -339,14 +477,31 @@ Resultado: 235 testes automáticos aprovados.
 - 12 de agregação horária.
 - 31 de preparação meteorológica.
 - 15 de cruzamento meteorológico.
-- 15 de cálculo energético.
-- 21 de validação do histórico da API.
+- 37 de cálculo energético, incluindo proteção da exportação e cálculo do total da iluminação.
+- 36 de validação do histórico da API, incluindo recebido_ts.
 - 22 de aquisição do histórico.
 - 6 de análise da cobertura energética.
 - 38 de preparação do alvo energético.
 - 19 de estimativa energética por PWM.
+- 29 de aquisição de meteorologia histórica.
+- 24 de cruzamento dos alvos com meteorologia histórica.
+- 28 de aquisição de previsões meteorológicas.
+- 40 de seleção de previsões meteorológicas.
+- 44 de seleção das leituras disponíveis na emissão.
+- 33 de preparação da energia histórica disponível.
+- 29 de preparação do contexto de emissão.
+- 24 de preparação do dataset de entradas.
+- 29 de associação posterior dos alvos energéticos.
+- 21 de verificação da configuração histórica.
 
 Estas contagens incluem os casos parametrizados.
+
+Os 22 grupos totalizam 573 testes.
+O resultado corresponde à última execução comunicada,
+não a uma nova execução realizada durante a atualização documental.
+
+A rastreabilidade detalhada encontra-se em
+[Engenharia de Software](docs/engenharia_software.md).
 
 Os testes adicionais verificam seleção do nó, conversão de tipos,
 NULL e células vazias, estrutura do TSV, UTF-8 com BOM,
@@ -361,6 +516,23 @@ Os testes do cruzamento verificam alinhamento temporal, passagem
 da meia-noite, preservação das entradas e rejeição de duplicados,
 horas necessárias em falta e nós diferentes de no3.
 
+Os testes posteriores abrangem também:
+
+- Aquisição paginada e autenticação.
+- recebido_ts e compatibilidade com históricos antigos.
+- Disponibilidade das leituras e motivos de exclusão.
+- Integração por segmentos e cobertura recalculada.
+- Seleção meteorológica por nó, dia alvo, corte e idade.
+- Contexto de emissão e preparação das entradas futuras.
+- Associação posterior dos alvos, preservando as entradas.
+- Verificação das configurações históricas fornecidas.
+- Proteção da exportação energética contra substituição.
+- Cálculo do total da iluminação sem inventar medições individuais.
+
+As consultas reais são verificações manuais de integração.
+Os testes não comprovam calibração física, suficiência estatística
+ou precisão dos futuros modelos.
+
 Os testes energéticos verificam conversão de unidades, preservação
 da entrada, integração por trapézios, divisão nas fronteiras horárias,
 conservação da energia, configuração e fronteira do limite temporal,
@@ -372,18 +544,13 @@ e respostas com mais páginas.
 
 ### Fase 1 — Infraestrutura e preparação dos dados
 
-1. Consolidar a seleção dos alvos energéticos, os testes e a documentação.
-2. Generalizar o processamento por nó e divisão, preservando diferenças
-   de sensores, unidades, localização e fuso horário.
-3. Implementar e validar a estimativa energética dos nós sem corrente
-   medida, identificando a origem e a potência de referência aplicável.
-4. Integrar meteorologia para a localização e período de cada nó.
-   Os dados meteorológicos atuais pertencem exclusivamente ao no3.
-5. Preparar a aquisição e preservação de previsões meteorológicas,
-   incluindo o instante de aquisição e a informação de emissão disponível.
-6. Construir e validar o conjunto final de dados, distinguindo alvos,
-   variáveis explicativas, cobertura e disponibilidade temporal.
-7. Rever os critérios de conclusão da Fase 1 antes de iniciar previsões.
+1. Consolidar a documentação da seleção dos alvos energéticos, já implementada e testada para as duas origens energéticas.
+2. Consolidar a validação por nó e divisão dos módulos reutilizáveis existentes, preservando diferenças de sensores, unidades, localização e fuso horário.
+3. Manter as referências assumidas explícitas: 17,9 mW no no3 e 18,5 mW por LED no no2. O no4 continua dependente das confirmações necessárias; não assumir uma potência por analogia.
+4. Preservar a associação meteorológica por localização e período. A aquisição por nó está implementada e os cruzamentos históricos foram demonstrados no no1 e no3. O conjunto inicial de outubro permanece específico do no3.
+5. Consolidar a documentação da aquisição e seleção de previsões meteorológicas, já implementadas e verificadas com casos elegíveis e não elegíveis.
+6. Consolidar o contrato das entradas e da associação posterior dos alvos, já implementados e demonstrados no caso integrado do no3. A integração do âmbito total do no5 permanece pendente.
+7. Rever e aprovar o âmbito de encerramento da Fase 1, registando as limitações antes de iniciar os modelos.
 
 ### Fase 2 — Previsão e avaliação, ainda não iniciada
 

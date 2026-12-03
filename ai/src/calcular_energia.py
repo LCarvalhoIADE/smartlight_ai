@@ -237,7 +237,104 @@ def calcular(resposta, tensao_v=3.3, limite_intervalo=30):
         resumos.values(),
         key=lambda resumo: (resumo["hora_utc"], resumo["divisao"]),
     )
+def calcular_total_iluminacao(
+    resposta,
+    no_esperado,
+    divisao_origem,
+    divisoes_abrangidas,
+    inicio_utc,
+    tensao_v=3.3,
+    limite_intervalo=30,
+):
+    """Integra uma corrente conjunta após um corte de qualidade explícito.
 
+    O corte não representa uma mudança física nem uma emissão preditiva.
+    Não utiliza led_pct, não reparte corrente e não modifica a entrada.
+    A saída identifica um agregado, não uma divisão física.
+    """
+    if not isinstance(resposta, dict):
+        raise ValueError("Esperada uma resposta JSON.")
+
+    no = resposta.get("no")
+    if (
+        not isinstance(no_esperado, str) or not no_esperado.strip()
+        or not isinstance(no, dict) or no.get("no_id") != no_esperado
+    ):
+        raise ValueError("Identificador do nó incompatível.")
+
+    if not isinstance(divisao_origem, str) or not divisao_origem.strip():
+        raise ValueError("Divisão de origem inválida.")
+
+    if (
+        not isinstance(divisoes_abrangidas, (list, tuple))
+        or not divisoes_abrangidas
+        or any(
+            not isinstance(d, str) or not d.strip()
+            for d in divisoes_abrangidas
+        )
+    ):
+        raise ValueError("Divisões abrangidas inválidas.")
+
+    if (
+        len(set(divisoes_abrangidas)) != len(divisoes_abrangidas)
+        or divisao_origem not in divisoes_abrangidas
+    ):
+        raise ValueError("Divisões abrangidas repetidas ou sem a origem.")
+
+    try:
+        inicio = datetime.fromisoformat(inicio_utc)
+    except (TypeError, ValueError):
+        raise ValueError("Início inválido: usar ISO 8601 com fuso.") from None
+
+    if inicio.utcoffset() is None or inicio.microsecond:
+        raise ValueError("Início deve ter fuso e segundos inteiros.")
+
+    inicio = inicio.astimezone(timezone.utc)
+    corte = inicio.timestamp()
+
+    if corte <= 0:
+        raise ValueError("Início deve ser posterior à época Unix.")
+
+    leituras = resposta.get("leituras")
+    if not isinstance(leituras, list):
+        raise ValueError("Esperada uma lista de leituras.")
+
+    selecionadas = []
+    for leitura in leituras:
+        if not isinstance(leitura, dict):
+            raise ValueError("Leitura com estrutura inválida.")
+
+        if leitura.get("divisao") != divisao_origem:
+            continue
+
+        ts = leitura.get("ts")
+        if type(ts) is not int or ts <= 0:
+            raise ValueError("Timestamp inválido na divisão de origem.")
+
+        if ts >= corte:
+            selecionadas.append(dict(leitura))
+
+    if not selecionadas:
+        raise ValueError("Sem leituras da origem após o corte.")
+
+    # Retirar pontos anteriores impede usar intervalos que cruzem o corte.
+    recorte = {**resposta, "leituras": selecionadas}
+    resumos = calcular(recorte, tensao_v, limite_intervalo)
+
+    abrangidas = json.dumps(
+        sorted(divisoes_abrangidas), ensure_ascii=False
+    )
+
+    for resumo in resumos:
+        resumo.update({
+            "divisao": "total_iluminacao",
+            "ambito_energia": "total_iluminacao",
+            "divisao_origem_corrente": divisao_origem,
+            "divisoes_abrangidas": abrangidas,
+            "inicio_qualidade_utc": inicio.isoformat(),
+        })
+
+    return resumos
 
 def main():
     """Lê o JSON local e exporta a energia horária para CSV."""
@@ -259,12 +356,25 @@ def main():
     opcoes = argumentos.parse_args()
 
     # Impede que o destino coincida com o ficheiro original.
-    if opcoes.origem.resolve() == opcoes.destino.resolve():
+    origem = opcoes.origem.resolve()
+    destino = opcoes.destino.resolve()
+    pasta_processed = (AI_DIR / "data/processed").resolve()
+
+    if origem == destino:
         raise ValueError("A origem e o destino devem ser diferentes.")
 
+    if not destino.is_relative_to(pasta_processed):
+        raise ValueError("O destino deve ficar em ai/data/processed.")
+
+    if destino.suffix.lower() != ".csv":
+        raise ValueError("O destino deve ter extensão .csv.")
+
+    if destino.exists():
+        raise ValueError("O destino já existe; não será substituído.")
+
     resposta = json.loads(
-        opcoes.origem.read_text(encoding="utf-8-sig")
-    )
+    origem.read_text(encoding="utf-8-sig")
+)
     resumos = calcular(
         resposta,
         tensao_v=opcoes.tensao,
@@ -272,9 +382,9 @@ def main():
     )
 
     # Todos os cálculos e validações terminam antes de abrir o CSV.
-    opcoes.destino.parent.mkdir(parents=True, exist_ok=True)
-    with opcoes.destino.open(
-        "w", encoding="utf-8", newline=""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with destino.open(
+        "x", encoding="utf-8", newline=""
     ) as ficheiro:
         escritor = csv.DictWriter(ficheiro, fieldnames=CAMPOS_SAIDA)
         escritor.writeheader()
@@ -296,8 +406,12 @@ def main():
     print(f"Limite provisório: {opcoes.limite_intervalo:g} segundos")
     print(f"Segundos integrados, somados por divisão: {integrados}")
     print(f"Segundos excluídos, somados por divisão: {excluidos}")
-    print(f"Energia nos intervalos integrados: {total_mwh:.6f} mWh")
-    print(f"Energia nos intervalos integrados: {total_mwh / 1000:.9f} Wh")
+    if integrados > 0:
+        print(f"Energia nos intervalos integrados: {total_mwh:.6f} mWh")
+        print(f"Energia nos intervalos integrados: {total_mwh / 1000:.9f} Wh")
+    else:
+        print("Energia nos intervalos integrados: nenhum valor calculado.")
+
     print(f"CSV guardado em: {opcoes.destino}")
 
 

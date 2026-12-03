@@ -236,7 +236,9 @@ def main():
     if destino.exists():
         raise ValueError("O destino já existe; não será substituído.")
 
-    resposta = json.loads(origem.read_text(encoding="utf-8-sig"))
+    resposta = json.loads(
+        origem.read_text(encoding="utf-8-sig")
+        )
 
     resumos = estimar(
         resposta,
