@@ -1,0 +1,1 @@
+"""Previsão do consumo energético da iluminação do SmartLight AI."""
