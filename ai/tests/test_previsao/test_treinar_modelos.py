@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 
 from ai.src.previsao.treinar_modelos import (
@@ -18,6 +19,7 @@ from ai.src.previsao.treinar_modelos import (
     TARGET,
     preparar_treino,
     treinar_regressao_linear,
+    treinar_random_forest,
 )
 
 
@@ -762,3 +764,325 @@ def test_target_posterior_ao_corte_nao_influencia_modelo():
         resultado["coeficientes"]["hora_local"]
         == pytest.approx(2.0)
     )
+    # ============================================================
+    # 8. Treino do Random Forest Regressor
+    # ============================================================
+
+
+def test_treina_random_forest():
+    """Confirma a criação e o ajuste do estimador."""
+
+    dados = criar_dados()
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    modelo = resultado["modelo"]
+
+    assert isinstance(modelo, RandomForestRegressor)
+
+    assert resultado["nome_modelo"] == "random_forest_regressor"
+    assert resultado["versao_modelo"] == "1.0"
+    assert resultado["target"] == TARGET
+    assert resultado["unidade"] == "mWh"
+
+    # estimators_ apenas existe após o ajuste.
+    assert len(modelo.estimators_) == 100
+
+
+def test_random_forest_configuracao_aprovada():
+    """Verifica os hiperparâmetros definidos para o ensaio."""
+
+    dados = criar_dados()
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    parametros = resultado["parametros"]
+
+    assert parametros["n_estimators"] == 100
+    assert parametros["max_depth"] == 3
+    assert parametros["min_samples_leaf"] == 2
+    assert parametros["random_state"] == 42
+    assert parametros["n_jobs"] == 1
+
+    assert parametros == resultado["modelo"].get_params(
+        deep=False
+    )
+
+
+def test_random_forest_respeita_profundidade_maxima():
+    """Confirma o limite de profundidade nas árvores ajustadas."""
+
+    dados = criar_dados()
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    modelo = resultado["modelo"]
+
+    for arvore in modelo.estimators_:
+        assert arvore.get_depth() <= 3
+
+
+def test_random_forest_regista_versoes():
+    """Confirma o registo das dependências da experiência."""
+
+    dados = criar_dados()
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    versoes = resultado["versoes_dependencias"]
+
+    for dependencia in (
+        "python",
+        "numpy",
+        "pandas",
+        "scikit_learn",
+    ):
+        assert dependencia in versoes
+        assert isinstance(versoes[dependencia], str)
+        assert versoes[dependencia].strip()
+
+
+def test_random_forest_reutiliza_preparacao_comum():
+    """
+    Confirma que os dois modelos utilizam as mesmas
+    observações elegíveis e as mesmas features.
+    """
+
+    dados = criar_dados()
+
+    dados[0]["energia_media_mesma_hora_mWh"] = None
+    dados[1]["alvo_estado"] = "sem_cobertura"
+
+    linear = treinar_regressao_linear(
+        dados,
+        CORTE_TREINO,
+    )
+
+    floresta = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    assert floresta["features"] == linear["features"]
+
+    assert (
+        floresta["features_constantes"]
+        == linear["features_constantes"]
+    )
+
+    assert (
+        floresta["intervalos_treino"]
+        == linear["intervalos_treino"]
+    )
+
+    assert floresta["diagnostico"] == linear["diagnostico"]
+    assert floresta["contexto"] == linear["contexto"]
+
+    assert (
+        floresta["corte_treino_utc"]
+        == linear["corte_treino_utc"]
+    )
+
+
+def test_random_forest_preserva_ordem_das_features():
+    """A ordem das colunas deve coincidir com a do treino."""
+
+    dados = criar_dados()
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    modelo = resultado["modelo"]
+
+    assert tuple(modelo.feature_names_in_) == resultado["features"]
+
+    assert resultado["features"] == (
+        "hora_local",
+        "energia_media_mesma_hora_mWh",
+    )
+
+    assert modelo.n_features_in_ == 2
+
+
+def test_random_forest_preserva_entradas_originais():
+    """O treino não deve modificar as observações recebidas."""
+
+    dados = criar_dados()
+    copia = deepcopy(dados)
+
+    treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    assert dados == copia
+
+
+def test_random_forest_e_reproduzivel():
+    """
+    Verifica a reprodução das previsões com a mesma
+    amostra e a mesma semente aleatória.
+    """
+
+    dados = criar_dados()
+
+    preparado = preparar_treino(
+        dados,
+        CORTE_TREINO,
+    )
+
+    primeiro = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    segundo = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    X = preparado["X"]
+
+    previsoes_1 = primeiro["modelo"].predict(X)
+    previsoes_2 = segundo["modelo"].predict(X)
+
+    assert previsoes_1 == pytest.approx(previsoes_2)
+
+
+def test_random_forest_exclui_features_constantes():
+    """Confirma a utilização da seleção efetuada no treino."""
+
+    dados = criar_dados()
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    assert resultado["features_constantes"] == (
+        "energia_ultima_hora_mWh",
+        "n_horas_mesma_hora",
+    )
+
+    for campo in resultado["features_constantes"]:
+        assert campo not in resultado["features"]
+
+
+def test_random_forest_preserva_target_zero():
+    """Um consumo energético zero constitui um alvo válido."""
+
+    dados = criar_dados()
+
+    for linha in dados:
+        linha[TARGET] = 0.0
+
+    preparado = preparar_treino(
+        dados,
+        CORTE_TREINO,
+    )
+
+    resultado = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    previsoes = resultado["modelo"].predict(
+        preparado["X"]
+    )
+
+    assert len(previsoes) == 10
+    assert all(valor == 0.0 for valor in previsoes)
+
+
+def test_random_forest_rejeita_feature_nao_autorizada():
+    """Confirma que o target não pode ser utilizado como entrada."""
+
+    dados = criar_dados()
+
+    with pytest.raises(ValueError, match="não autorizada"):
+        treinar_random_forest(
+            dados,
+            CORTE_TREINO,
+            features=("hora_local", TARGET),
+        )
+
+
+def test_random_forest_rejeita_contextos_incompativeis():
+    """Impede a mistura de instalações diferentes."""
+
+    dados = criar_dados()
+
+    dados[1]["no_id"] = "outro_no"
+
+    with pytest.raises(ValueError):
+        treinar_random_forest(
+            dados,
+            CORTE_TREINO,
+        )
+
+
+def test_random_forest_nao_aprende_com_alvos_posteriores():
+    """
+    Um alvo indisponível no corte recebe um valor extremo.
+
+    O modelo deve produzir o mesmo resultado que produziria
+    se essa observação estivesse ausente do conjunto de treino.
+    """
+
+    dados = criar_dados()
+
+    referencia = deepcopy(dados[1:])
+
+    dados[0]["alvo_avaliado_em_utc"] = (
+        CORTE_TREINO + timedelta(seconds=1)
+    ).isoformat()
+
+    dados[0][TARGET] = 1000000.0
+
+    primeiro = treinar_random_forest(
+        dados,
+        CORTE_TREINO,
+    )
+
+    segundo = treinar_random_forest(
+        referencia,
+        CORTE_TREINO,
+    )
+
+    preparado = preparar_treino(
+        referencia,
+        CORTE_TREINO,
+    )
+
+    X = preparado["X"]
+
+    assert primeiro["diagnostico"]["total_utilizadas"] == 9
+
+    assert (
+        primeiro["diagnostico"]["motivos_exclusao"]
+        ["alvo_avaliado_apos_corte"] == 1
+    )
+
+    assert (
+        primeiro["intervalos_treino"]
+        == segundo["intervalos_treino"]
+    )
+
+    previsoes_1 = primeiro["modelo"].predict(X)
+    previsoes_2 = segundo["modelo"].predict(X)
+
+    assert previsoes_1 == pytest.approx(previsoes_2)

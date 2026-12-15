@@ -15,12 +15,16 @@ Não realiza aquisições, alterações aos históricos ou exportações.
 """
 
 import math
+import platform
 
 from collections import Counter
 from datetime import datetime, timezone
 
+import numpy as np
 import pandas as pd
+import sklearn
 
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 
 
@@ -469,4 +473,133 @@ def treinar_regressao_linear(
                 modelo.coef_,
             )
         },
+    }
+# ============================================================
+# 5. Identificação do ambiente de treino
+# ============================================================
+
+
+def _versoes_dependencias():
+    """
+    Regista as versões das principais dependências utilizadas.
+
+    Esta informação permite identificar o ambiente em que
+    a experiência foi executada e facilita a sua reprodução.
+    """
+
+    return {
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "pandas": pd.__version__,
+        "scikit_learn": sklearn.__version__,
+    }
+
+
+# ============================================================
+# 6. Treino do Random Forest Regressor
+# ============================================================
+
+
+def treinar_random_forest(
+    linhas,
+    corte_treino,
+    features=FEATURES_CANDIDATAS,
+):
+    """
+    Ajusta um Random Forest Regressor aos dados elegíveis.
+
+    Reutiliza a preparação comum dos modelos para garantir
+    que a seleção das observações, o tratamento de ausências
+    e a identificação das features constantes seguem as
+    mesmas regras aplicadas à Regressão Linear.
+
+    Parâmetros
+    ----------
+    linhas:
+        Observações com entradas e alvos associados,
+        produzidas pelos módulos existentes da Fase 1.
+
+    corte_treino:
+        Instante máximo de disponibilidade dos alvos
+        autorizados para o treino.
+
+    features:
+        Preditores candidatos autorizados pela experiência.
+
+    Retorno
+    -------
+    dict:
+        Modelo ajustado, features utilizadas, parâmetros,
+        versões das dependências e metadados de controlo.
+
+    A configuração experimental é fixa e não depende dos
+    resultados da validação ou do conjunto de teste.
+    """
+
+    # --------------------------------------------------------
+    # 6.1. Reutilizar a preparação comum dos dados
+    # --------------------------------------------------------
+
+    treino = preparar_treino(
+        linhas=linhas,
+        corte_treino=corte_treino,
+        features=features,
+    )
+
+    X = treino["X"]
+    y = treino["y"]
+
+    # --------------------------------------------------------
+    # 6.2. Configuração experimental aprovada
+    # --------------------------------------------------------
+
+    modelo = RandomForestRegressor(
+        n_estimators=100,
+        max_depth=3,
+        min_samples_leaf=2,
+        random_state=42,
+        n_jobs=1,
+    )
+
+    # --------------------------------------------------------
+    # 6.3. Ajustar o modelo exclusivamente com o treino
+    # --------------------------------------------------------
+
+    modelo.fit(X, y)
+
+    # --------------------------------------------------------
+    # 6.4. Preservar a configuração efetivamente utilizada
+    # --------------------------------------------------------
+
+    parametros = modelo.get_params(deep=False)
+
+    # --------------------------------------------------------
+    # 6.5. Devolver o modelo e a rastreabilidade da experiência
+    # --------------------------------------------------------
+
+    return {
+        "modelo": modelo,
+        "nome_modelo": "random_forest_regressor",
+        "versao_modelo": "1.0",
+        "target": TARGET,
+        "unidade": "mWh",
+
+        # A ordem das features deve ser reutilizada
+        # durante a validação e a previsão.
+        "features": treino["features"],
+        "features_constantes": treino["features_constantes"],
+
+        # Identificação do contexto energético e temporal.
+        "contexto": treino["contexto"],
+        "corte_treino_utc": treino["corte_treino_utc"],
+        "intervalos_treino": treino["intervalos"],
+
+        # Diagnóstico das observações utilizadas e excluídas.
+        "diagnostico": treino["diagnostico"],
+
+        # Configuração completa devolvida pelo estimador.
+        "parametros": parametros,
+
+        # Identificação do ambiente experimental.
+        "versoes_dependencias": _versoes_dependencias(),
     }
