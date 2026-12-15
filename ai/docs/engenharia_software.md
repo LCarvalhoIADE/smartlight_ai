@@ -2,26 +2,29 @@
 
 ## 1. Objetivo e âmbito
 
-Preparar as leituras dos nós e desenvolver previsões de consumo
-energético da iluminação, combinando histórico e meteorologia.
+Preparar as leituras dos nós e prever a energia horária da iluminação
+para o dia civil local seguinte. A preparação admite previsões
+meteorológicas elegíveis. A experiência inicial com os três métodos
+no no1 usou apenas a hora local e o histórico energético.
 
 Responsável pela IA: Diego Silva.
 
-Esta componente inclui preparação dos dados, modelos, avaliação
-e integração das previsões. Servidor, base de dados e dashboard
-permanecem sob responsabilidade dos respetivos elementos do grupo.
+Esta componente inclui a preparação dos dados, os modelos e a avaliação.
+A integração das previsões está pendente. O servidor, a base de dados
+e o dashboard permanecem sob responsabilidade dos respetivos elementos
+do grupo.
 
 Os identificadores deste documento são provisórios e devem ser
 alinhados com os requisitos gerais do projeto.
 
 ### Horizonte funcional e fases do desenvolvimento
 
-O objetivo energético é prever o dia civil local seguinte completo,
-preservando a identificação do nó e da divisão.
+Cada previsão identifica o nó e a divisão ou o conjunto de circuitos
+abrangido pela medição.
 
-A referência funcional discutida é uma emissão às 20h locais.
-Esta referência não comprova a existência de agendamento operacional
-nem substitui a formalização do acordo de integração do grupo.
+O baseline e a previsão conjunta exigem uma emissão às 20h locais.
+O agendamento operacional e o acordo de integração do grupo
+continuam pendentes.
 
 O período previsto começa à meia-noite local seguinte à emissão
 e termina na meia-noite local posterior. Pode conter 23, 24 ou
@@ -30,13 +33,16 @@ e termina na meia-noite local posterior. Pode conter 23, 24 ou
 Os instantes são representados internamente em UTC.
 O calendário, a emissão e o dia alvo respeitam o fuso de cada nó.
 
-A Fase 1 abrange aquisição, validação, preparação energética,
-meteorologia, disponibilidade temporal, configurações históricas,
-preparação das entradas e associação posterior dos alvos.
+A **Fase 1 encerrou em 02/12/2026** no âmbito validado. Abrangeu
+aquisição, validação, preparação energética, meteorologia,
+disponibilidade temporal, configurações históricas, preparação
+das entradas e associação posterior dos alvos.
 
-A Fase 2 inclui a referência histórica, Regressão Linear,
-Random Forest e avaliação com MAE e separação temporal.
-Ainda não foi iniciada.
+Em **15/12/2026**, a **Fase 2 está em desenvolvimento**. O baseline
+histórico, a Regressão Linear e o Random Forest estão implementados.
+A avaliação retrospetiva inicial com erro absoluto médio (MAE) e
+separação temporal está concluída. A secção 5 regista os resultados
+do no3 e do no1. O teste reservado do no1 continua pendente.
 
 A geração de entradas e alvos não comprova suficiência estatística
 para treino nem calibração física das medições e estimativas.
@@ -57,9 +63,9 @@ individual da sala onde o valor é transportado.
 | RF-IA-05 | Exportar as leituras preparadas para CSV | Implementado |
 | RF-IA-06 | Sinalizar possíveis interrupções e produzir resumos horários | Implementado para o no3; não comprova cobertura completa |
 | RF-IA-07 | Obter meteorologia e associá-la por localização e hora | Preparação e cruzamento iniciais do no3 preservados; aquisição por nó e cruzamento com alvos posteriormente implementados; distinguir meteorologia histórica de previsão disponível na emissão |
-| RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Planeado para a Fase 2; referência histórica não implica necessariamente o dia imediatamente anterior |
-| RF-IA-09 | Avaliar previsões com MAE e separação temporal | Planeado para a Fase 2 |
-| RF-IA-10 | Enviar previsões para a API do projeto | Planeado; contrato de integração ainda por acordar |
+| RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Três métodos implementados e comparados na validação do no1 |
+| RF-IA-09 | Avaliar previsões com MAE e separação temporal | Avaliação retrospetiva inicial concluída com MAE individual e comum. Teste reservado pendente |
+| RF-IA-10 | Enviar previsões para a API do projeto | Pendente de acordo sobre o contrato e de implementação da integração |
 | RF-IA-11 | Calcular energia por hora UTC a partir de corrente medida, tensão assumida e intervalos reais, registando cobertura e âmbito elétrico | Implementado e verificado com no1; função específica acrescentada para o total da iluminação do no5 |
 | RF-IA-12 | Adquirir histórico por nó e período através da API, com autenticação X-Chave, paginação e gravação local protegida | Implementado; utilizado nas aquisições dos diferentes nós |
 | RF-IA-13 | Validar o histórico da API e apresentar intervalos, cobertura temporal e informação de receção por divisão | Implementado; compatível com históricos antigos sem recebido_ts |
@@ -122,8 +128,8 @@ utilizados posteriormente na avaliação.
 | RNF-IA-02 | Integridade | Preservar o ficheiro original e não modificar a entrada da função preparar |
 | RNF-IA-03 | Reprodutibilidade | Registar dependências e comandos de execução |
 | RNF-IA-04 | Manutenção | Separar código, testes, dados e resultados |
-| RNF-IA-05 | Testabilidade | Verificar regras de preparação com testes automáticos e dados fictícios |
-| RNF-IA-06 | Avaliação | Separar treino e teste por ordem temporal, evitando informação futura |
+| RNF-IA-05 | Testabilidade | Verificar preparação, previsão, treino e avaliação com testes automáticos e dados fictícios |
+| RNF-IA-06 | Avaliação | Separar treino, validação e teste por ordem temporal, evitando informação futura |
 | RNF-IA-07 | Robustez | Tratar falhas de rede e respostas inválidas nas aquisições e integrações |
 
 Os critérios de desempenho, disponibilidade e MAE aceitável
@@ -354,7 +360,7 @@ a respeitar o significado dos timestamps da fonte.
 - Não aplica aos alvos o corte temporal da emissão.
 - Permite exportar alvos separados e um CSV associado.
 
-Os campos alvo_* não devem ser utilizados como preditores.
+Os campos `alvo_*` não devem ser utilizados como preditores.
 
 #### Verificação da configuração histórica
 
@@ -364,7 +370,7 @@ Os campos alvo_* não devem ser utilizados como preditores.
 - Preserva a identificação da configuração nos resultados.
 - A confirmação retrospetiva não é apresentada como informação
   conhecida no instante da emissão.
-- Os campos qa_* são informação de controlo, não preditores.
+- Os campos `qa_*` servem para controlo e ficam fora dos preditores.
 - Esta verificação não comprova calibração nem substitui
   a confirmação das alterações físicas pelos responsáveis.
 
@@ -395,6 +401,78 @@ A correspondência entre percentagem lógica e PWM elétrico invertido
 continua por confirmar no firmware final antes de utilizar led_pct
 como variável validada do no5.
 
+### Previsão e avaliação na Fase 2
+
+Os três módulos de `ai/src/previsao/` expõem funções Python e trabalham
+em memória. A Fase 1 fornece entradas verificadas sem alvos futuros
+para a previsão e linhas com alvos já associados para o treino.
+Estes módulos não têm interface de linha de comandos, não adquirem
+dados e não guardam modelos nem enviam previsões à API.
+
+#### Referência histórica em `baseline.py`
+
+`prever_baseline(entradas, *entradas_adicionais)` recebe o resultado
+de `preparar_entradas()` após a verificação da configuração histórica.
+O dicionário inclui `linhas`, `resumos_historicos_janela` e
+`pontos_verificados`. A função rejeita linhas com campos `alvo_*`.
+
+O baseline valida a emissão às 20h locais, o calendário do dia seguinte,
+a janela e o corte dos sensores. Pode reunir resumos de fontes independentes
+compatíveis quanto à emissão, nó, divisão, configuração, janela e referência
+energética. Rejeita horas sobrepostas dentro da janela e mantém as lacunas.
+
+Para cada intervalo, seleciona a ocorrência completa mais recente da
+mesma hora local. Devolve `previsoes` com o estado, a energia em mWh,
+a hora e a fonte da referência ou o motivo da indisponibilidade.
+Devolve também `cobertura` e `total_diario_mWh`. Se faltar uma previsão,
+o total fica a `None`. Um valor histórico de zero é válido.
+
+#### Preparação e ajuste em `treinar_modelos.py`
+
+As três funções aceitam `linhas` com alvos associados, um `corte_treino`
+com fuso horário e, opcionalmente, uma seleção dos preditores autorizados.
+
+- `preparar_treino(linhas, corte_treino, features=FEATURES_CANDIDATAS)`
+  verifica o contexto físico e energético e rejeita intervalos duplicados.
+  Só admite alvos completos, terminados e avaliados até ao corte, inclusive.
+  Exclui observações sem valor do alvo ou de algum preditor solicitado.
+  Identifica as colunas constantes apenas nas observações de treino elegíveis.
+  Devolve a matriz `X`, a série `y` com `alvo_energia_mWh`, os preditores
+  selecionados e constantes, o contexto, o corte, os intervalos por ordem
+  temporal e o diagnóstico das exclusões.
+- `treinar_regressao_linear(linhas, corte_treino, features=FEATURES_CANDIDATAS)`
+  ajusta `LinearRegression` e inclui `intercecao` e `coeficientes` no resultado.
+- `treinar_random_forest(linhas, corte_treino, features=FEATURES_CANDIDATAS)`
+  ajusta `RandomForestRegressor` com configuração fixa e inclui
+  `parametros` e `versoes_dependencias` no resultado.
+
+Ambas as funções de treino chamam `preparar_treino` e devolvem um
+dicionário com o estimador ajustado em `modelo`, a sua identificação,
+o alvo, a unidade, a ordem dos preditores e os metadados de treino.
+
+#### Previsão conjunta e métricas em `avaliar_modelos.py`
+
+1. `produzir_previsoes(entradas, linear, floresta)` recebe uma única
+   estrutura de entradas verificadas, sem campos `alvo_*`, e os dois
+   dicionários de treino. Exige coincidência dos preditores e da sua
+   ordem, do contexto, dos intervalos de treino e do corte. Rejeita
+   sobreposição com o treino e cortes de treino posteriores ao corte
+   dos sensores da emissão. Chama `prever_baseline(entradas)` e aplica
+   os estimadores sem novo ajuste. Em cada intervalo de `previsoes`,
+   o campo `metodos` inclui `baseline`, `regressao_linear` e
+   `random_forest_regressor`, com estado, energia prevista em mWh
+   e motivo de indisponibilidade quando aplicável.
+2. `avaliar_modelos(resultado, alvos)` recebe esse resultado e uma lista
+   ou tuplo de alvos posteriores. Associa-os por nó, divisão, início e fim
+   UTC, verifica a compatibilidade energética e rejeita duplicados ou
+   alvos exteriores ao calendário. Devolve `metricas` por método,
+   `detalhes` por intervalo, `alvos_validos`, `intervalos_comuns`,
+   `cobertura_comum` e `intervalos_fora_comparacao`.
+
+O corte de avaliação aplica-se na preparação dos alvos fornecidos
+à função. `avaliar_modelos` verifica que um alvo completo foi avaliado
+a partir do fim do intervalo, mas não recebe um argumento de corte.
+
 ## 5. Modelo em V e rastreabilidade
 
 O grupo adotou o Modelo em V. Os requisitos da componente são
@@ -406,8 +484,10 @@ complementado por verificações de disponibilidade, cálculo energético,
 contexto de emissão, construção das entradas, associação dos alvos
 e configuração histórica.
 
-As verificações de software não substituem a validação física
-dos sensores nem a futura avaliação dos modelos.
+Na Fase 2, os testes com dados sintéticos verificam as regras do
+baseline, a preparação do treino e a comparação dos três métodos.
+A avaliação retrospetiva com dados reais mede o erro nos intervalos
+elegíveis. A validação física dos sensores continua separada.
 
 | Requisito | Verificação | Resultado registado |
 |---|---|---|
@@ -418,9 +498,9 @@ dos sensores nem a futura avaliação dos modelos.
 | RF-IA-05 | Execução do script e geração do CSV | Verificação manual |
 | RF-IA-06 | Resumo de qualidade, intervalos, fronteira do alerta, configuração do limite, médias horárias, separação por hora/dia/divisão e tratamento de nulos | Testes aprovados; análise de qualidade e agregação horária implementadas |
 | RF-IA-07 | 31 testes de preparação, 15 de cruzamento inicial, 29 de aquisição histórica e 24 de cruzamento com alvos | Testes aprovados; cruzamentos históricos reais demonstrados no no1 e no3 |
-| RF-IA-08 | Comparação entre referência histórica, Regressão Linear e Random Forest | Ainda não implementada |
-| RF-IA-09 | Avaliação com MAE e separação temporal | Ainda não executada |
-| RF-IA-10 | Envio de previsões à API | Integração ainda não implementada |
+| RF-IA-08 | Seleção da mesma hora local, preparação comum do treino e previsão para a mesma emissão | Baseline verificado no no3 e três métodos comparados no no1 |
+| RF-IA-09 | MAE com erros conhecidos, pares válidos, interseção dos intervalos e previsões negativas | Validação do no1 em 24 intervalos comuns. Teste reservado pendente |
+| RF-IA-10 | Envio de previsões à API | Integração pendente |
 | RF-IA-11 | 37 testes do módulo energético, incluindo integração, proteção da exportação e âmbito total | Execução real com no1 e verificação do recorte agregado do no5; calibração não comprovada |
 | RF-IA-12 | 22 casos automáticos de aquisição e execução real com 5 734 leituras em seis páginas | Testes aprovados e JSON guardado |
 | RF-IA-13 | 36 testes de validação, incluindo recebido_ts, e execução com históricos reais | Testes aprovados; históricos antigos permanecem com disponibilidade desconhecida |
@@ -431,8 +511,11 @@ dos sensores nem a futura avaliação dos modelos.
 | RF-IA-18 | 29 testes do contexto, 24 das entradas e 29 da associação posterior | Caso integrado do no3 com 24 entradas e 24 alvos disponíveis |
 | RF-IA-19 | 21 testes da configuração histórica e verificações com no1, no2 e no3 | Configurações explicitamente verificadas; sem comprovação de calibração |
 | RNF-IA-02 | Preservação da entrada nas funções preparar e analisar | Testes aprovados |
+| RNF-IA-03 | Configuração fixa do Random Forest, versões e repetibilidade dos ajustes com dados sintéticos | Ambiente comunicado na secção 7 e hiperparâmetros registados na experiência do no1 |
+| RNF-IA-05 | Testes de funções e integração entre os módulos de previsão com dados sintéticos | Resultados por ficheiro abaixo |
+| RNF-IA-06 | Exclusão de alvos posteriores ao corte de treino e rejeição de alvos futuros nas entradas de previsão | Treino e validação em dias distintos. Protocolo do teste reservado na secção 10 |
 
-Resultado: 573 testes automáticos aprovados.
+### Testes automáticos da Fase 1
 
 - 27 de importação TSV.
 - 16 no ficheiro de preparação.
@@ -457,30 +540,39 @@ Resultado: 573 testes automáticos aprovados.
 - 29 de associação posterior dos alvos energéticos.
 - 21 de verificação da configuração histórica.
 
-As contagens incluem os casos parametrizados e totalizam 573 testes
-distribuídos por 22 ficheiros de teste.
+Os 22 ficheiros da Fase 1 totalizam 573 testes aprovados, incluindo
+os casos parametrizados.
 
-Este resultado corresponde à execução comunicada durante o
-desenvolvimento, não a uma nova execução na atualização documental.
-Os resultados anteriores permanecem nas verificações históricas
-com as respetivas datas.
+### Testes automáticos da Fase 2 e total da componente
 
-Os testes verificam regras de software e integração entre componentes.
-Não comprovam calibração física, suficiência dos dados para treino
-ou precisão dos futuros modelos.
+| Ficheiro em `ai/tests/test_previsao/` | Testes aprovados | Verificações |
+|---|---:|---|
+| `test_baseline.py` | 59 | Janela, fontes independentes, referência elegível, mudanças de hora e total diário |
+| `test_treinar_modelos.py` | 87 | Seleção de observações e preditores, cortes, compatibilidade, ajuste e reprodutibilidade |
+| `test_avaliar_modelos.py` | 50 | Previsão conjunta, associação por intervalo, MAE, coberturas, exclusões e negativos |
 
-Comando da última execução comunicada da suite completa,
-a partir da raiz do repositório:
+Os 87 testes de treino incluem os 74 anteriores e os 13 novos de
+Random Forest. O subtotal da Fase 2 foi de **196 testes em 4,49 segundos**.
+A suite completa reuniu **769 testes em 8,36 segundos** (573 + 196).
+As contagens históricas abaixo pertencem às respetivas datas e não
+se somam a estes totais.
+
+Estes resultados foram comunicados durante o desenvolvimento.
+Não houve nova execução na atualização documental. O
+[README](../README.md#comandos-de-teste) contém os comandos por módulo
+e por conjunto de testes. Para a suite completa com rastreio abreviado,
+usar a raiz do repositório como diretório de trabalho.
 
 ```powershell
 python -m pytest ai/tests -q --tb=short
 ```
 
-Para apresentar os casos individualmente, pode utilizar-se:
+O modo detalhado apresenta os casos individualmente.
 
 ```powershell
 python -m pytest ai/tests -v
 ```
+
 ### Verificações históricas
 
 Os resultados seguintes descrevem cada etapa no momento em que foi
@@ -906,6 +998,98 @@ Não foi apresentado um resultado energético dessa aquisição.
 A integração do âmbito total no dataset continua pendente.
 Não foi autorizada a mistura com os históricos residenciais.
 
+### Resultados experimentais da Fase 2
+
+As experiências comunicadas até 15/12/2026 respondem a duas questões.
+No no3, avaliou-se o efeito de ampliar o histórico do baseline.
+No no1, compararam-se três métodos para a mesma emissão.
+
+#### Baseline do no3 com dois históricos
+
+Para a sala do no3 (`Europe/Lisbon`), a emissão de 17/11/2026 às
+20h locais tinha como dia alvo 18/11/2026. Ambas as experiências
+usaram a janela de sete dias do caso integrado da Fase 1, a estimativa
+por PWM com potência assumida de 17,9 mW e os mesmos 24 alvos completos.
+
+| Indicador | Experiência original | Experiência ampliada |
+|---|---:|---:|
+| Horas históricas completas | 4 | 22 |
+| Horas históricas parciais | 1 | 2 |
+| Horas históricas sem cobertura | 163 | 144 |
+| Cobertura energética histórica | 2,9740% | 14,2827% |
+| Previsões disponíveis | 4 | 22 |
+| Cobertura da avaliação | 16,67% | 91,67% |
+| MAE nos pares válidos (mWh) | 4,947817 | 1,713940 |
+| MAE nos quatro intervalos comuns (mWh) | 4,947817 | 4,947817 |
+
+Na ampliação, contaram-se 4 521 leituras no interior da janela e
+4 522 pontos verificados. A diferença deve-se ao ponto de apoio de
+17/11 às 19h00m10s UTC, incluído na verificação da configuração
+apesar de a janela terminar às 19h00 UTC.
+
+A ampliação aumentou a cobertura da avaliação. O MAE diminuiu ao passar
+de quatro para 22 pares válidos, mas manteve-se em 4,947817 mWh nos
+quatro intervalos comuns. A mudança do conjunto de horas avaliadas
+impede atribuir a descida do MAE a uma melhoria preditiva.
+
+#### Inventário do no1
+
+O histórico da sala continha 40 049 leituras com `recebido_ts` e
+`corrente_ma`. Das seis emissões reconstruídas, cinco permitiram
+concluir a associação dos alvos. Obtiveram-se 120 alvos completos
+e 114 pares válidos com o baseline. A emissão de 07/11/2026 para
+08/11/2026 foi rejeitada porque a configuração histórica confirmada
+não abrangia todo o período necessário.
+
+#### Treino e separação temporal no no1
+
+A experiência técnica usou a corrente medida na sala com tensão
+assumida de 3,3 V, sem meteorologia.
+
+| Etapa | Emissão | Dia alvo | Corte ou estado |
+|---|---|---|---|
+| Treino | 02/11/2026 | 03/11/2026 | Alvos de treino até 04/11/2026 às 19h55 UTC |
+| Validação | 04/11/2026 | 05/11/2026 | Avaliação com corte em 06/11/2026 às 19h55 UTC |
+| Teste reservado | 06/11/2026 | 07/11/2026 | Pendente, segundo o protocolo da secção 10 |
+
+Das 24 entradas de treino, os dois modelos usaram as mesmas
+18 observações. As seis restantes foram excluídas por falta de
+um valor preditor (`feature_ausente`). O alvo foi `alvo_energia_mWh`.
+As colunas `energia_ultima_hora_mWh` e `n_horas_mesma_hora` eram
+constantes nessas observações e foram excluídas. O campo `mes`
+permaneceu no dataset, fora dos preditores.
+
+| Ordem | Preditor utilizado | Coeficiente da Regressão Linear | Importância no Random Forest |
+|---:|---|---:|---:|
+| 1 | `hora_local` | -0,0175971148 | 17,5982% |
+| 2 | `energia_media_mesma_hora_mWh` | 0,3309885426 | 82,4018% |
+
+A **Regressão Linear** teve interceção de 0,2629216188 e a matriz
+de treino teve posto 2.
+
+O **Random Forest Regressor** usou `n_estimators=100`, `max_depth=3`,
+`min_samples_leaf=2`, `random_state=42` e `n_jobs=1`. Foram treinadas
+100 árvores, com média de 4,46 folhas por árvore. As importâncias
+observadas descrevem este ajuste e não demonstram causalidade.
+
+#### Validação conjunta do no1 em 05/11/2026
+
+Os 24 intervalos tinham alvos válidos e previsões dos três métodos.
+A cobertura individual e a cobertura comum foram de 100%, sem exclusões.
+Por isso, o MAE individual e o comum coincidiram para cada método.
+
+| Método | MAE individual (mWh) | MAE comum (mWh) | Previsões negativas |
+|---|---:|---:|---:|
+| Baseline | 0,05524648 | 0,05524648 | 0 |
+| Regressão Linear | 0,20330146 | 0,20330146 | 4 |
+| Random Forest | 0,23699843 | 0,23699843 | 0 |
+
+O mínimo previsto pela Regressão Linear foi de -0,13766294 mWh.
+Os quatro valores negativos entraram em ambos os cálculos do MAE
+sem truncamento. O baseline apresentou o menor MAE neste dia.
+Um único dia de validação é insuficiente para concluir que um método
+é superior em geral ou que os resultados se generalizam.
+
 ## 6. Decisões técnicas
 
 - Usar ficheiros locais enquanto a integração definitiva não existe.
@@ -914,9 +1098,9 @@ Não foi autorizada a mistura com os históricos residenciais.
 - Preservar luz_pct nulo; ausência de medição não equivale a zero.
 - Acrescentar UTC para permitir cruzamento temporal entre fontes.
 - Não interpretar led_pct como energia medida.
-- Aguardar consumo válido antes do treino preditivo.
-- Comparar modelos com uma referência simples.
-- Usar apenas informação disponível no momento da previsão.
+- Exigir alvos energéticos válidos e completos para o treino.
+- Comparar os modelos com o baseline da mesma hora local.
+- Usar como preditores apenas dados disponíveis no momento da emissão.
 - Preservar luz_raw nulo e distinguir ausência de coluna de ausência de valor.
 - Manter hora opcional e calcular data_utc a partir de ts.
 - Separar os CSV da amostra e do histórico.
@@ -926,46 +1110,42 @@ Não foi autorizada a mistura com os históricos residenciais.
   do resumo do ESP32.
 - Para o intervalo [10:00, 11:00), utilizar variáveis instantâneas
   das 10:00 e precipitação/radiação com timestamp das 11:00.
-- Usar o conjunto cruzado atual para análise histórica.
-- Na futura avaliação preditiva, utilizar apenas informação
-  disponível no instante de emissão da previsão.
+- Reservar o cruzamento com meteorologia histórica para análise do passado.
 - Não interpretar radiação exterior em W/m² como luminosidade
   interior em lux nem como consumo elétrico.
 
-### Planeamento da referência simples — proposta de 11/11/2026 e decisões posteriores
+### Referência histórica — proposta de 11/11/2026 e decisões posteriores
 
-A prioridade é concluir a Fase 1: infraestrutura e preparação dos dados.
-A implementação do baseline e dos modelos pertence à Fase 2.
+A proposta de 11/11/2026 separava a preparação dos dados na Fase 1
+da implementação dos modelos na Fase 2. O baseline implementado exige
+uma emissão às 20h locais para o dia civil seguinte completo. A adoção
+desse horário em produção continua por formalizar com o grupo.
 
-A emissão às 20h locais de cada instalação permanece uma referência
-funcional proposta, pendente de formalização com o grupo.
-O período previsto é o dia civil local seguinte completo.
+#### Regra do baseline
 
-Regra planeada para o baseline:
 - Para cada intervalo previsto, utilizar a ocorrência histórica válida
-  mais recente da mesma hora local, disponível antes da emissão.
+  mais recente da mesma hora local disponível até ao corte. Pode ser
+  anterior ao dia imediatamente precedente.
 - Exigir cobertura energética completa segundo o critério inicial.
-- Aplicar uma margem configurável para atrasos de chegada dos dados.
-- Foi posteriormente aprovada uma margem inicial de cinco minutos
-  para os sensores, configurável e sujeita a validação.
+- Aplicar a margem configurável aprovada para atrasos de chegada dos dados.
 - A margem não substitui recebido_ts nem comprova a disponibilidade
   de leituras cujo instante de chegada seja desconhecido.
 - Na ausência de histórico elegível, assinalar previsão indisponível,
   sem substituir por zero.
 
-Disponibilidade temporal:
+#### Disponibilidade temporal
+
 - Uma hora só é elegível se terminar até ao corte temporal,
   inclusive, definido pelo instante de emissão menos a margem.
-- A conclusão da hora não é suficiente: todas as leituras necessárias
-  ao cálculo têm de cumprir ts <= recebido_ts <= corte.
 - Todas as leituras necessárias ao cálculo dessa hora, incluindo
-  a leitura que fecha o intervalo, devem estar disponíveis.
+  a leitura que fecha o intervalo, têm de cumprir
+  `ts <= recebido_ts <= corte`.
 - O timestamp de medição não comprova quando a leitura chegou ao servidor.
 - Na ausência de timestamps de receção ou de versões históricas dos dados,
   a disponibilidade passada não pode ser reconstruída com exatidão.
-  A margem será uma hipótese documentada, não uma garantia.
+  A margem continua a ser uma hipótese sujeita a validação.
 
-  Parâmetros posteriormente adotados na Fase 1:
+#### Parâmetros adotados na Fase 1
 
 - Margem dos sensores: cinco minutos.
 - Margem meteorológica: cinco minutos, independente da dos sensores.
@@ -983,25 +1163,48 @@ O seletor exige uma aquisição do mesmo nó e dia alvo, recebida
 até ao corte, inclusive. Não substitui previsões indisponíveis
 por meteorologia histórica.
 
-A seleção temporal e a preparação do dataset já estão implementadas.
-A referência simples e os modelos preditivos permanecem por implementar.
+#### Mudanças de hora
 
-Mudanças de hora:
 - Definir o dia previsto entre duas meias-noites locais consecutivas,
   utilizando o fuso horário do nó.
 - Representar os intervalos internamente em UTC.
 - Produzir 23, 24 ou 25 intervalos horários conforme a duração desse dia.
 - Não criar a hora local inexistente na mudança para a hora de verão.
 - Distinguir as horas locais repetidas pelo instante UTC e desvio horário.
-- Cada intervalo repetido terá uma previsão própria; a regra simples
-  poderá reutilizar o mesmo valor histórico para ambos.
-- A correspondência entre horas locais será testada antes da implementação.
+- Produzir uma previsão para cada ocorrência da hora repetida.
+  Ambas podem usar a mesma referência histórica. Quando a hora se
+  repete no histórico, prevalece a ocorrência elegível mais recente
+  em UTC. Os testes do baseline abrangem as duas mudanças de hora.
 
-A avaliação utilizará alvos válidos e apresentará a quantidade de
-intervalos previstos, indisponíveis e efetivamente avaliados.
+### Seleção dos preditores e avaliação temporal
 
-Esta decisão documenta o comportamento futuro.
-Não inicia a implementação de módulos de previsão.
+O treino usa uma lista explícita de candidatos (`FEATURES_CANDIDATAS`),
+pela ordem `hora_local`, `energia_ultima_hora_mWh`,
+`energia_media_mesma_hora_mWh` e `n_horas_mesma_hora`. A seleção
+de colunas com variação e a ordem resultante são fixadas no treino.
+Na previsão, cada estimador usa apenas os preditores selecionados.
+Uma coluna obrigatória em falta é um erro de estrutura. Um valor
+`None` nessa coluna torna a previsão do modelo indisponível para
+o intervalo.
+
+As previsões precedem a associação dos alvos. O MAE em mWh é a média
+dos erros absolutos entre a previsão e o alvo horário. Cada método
+tem um MAE individual sobre os seus pares válidos. A comparação
+principal usa a interseção dos intervalos válidos dos três métodos.
+Sem pares no conjunto em causa, o respetivo MAE fica a `None`.
+
+As três medidas de cobertura usam como denominador o número total
+de intervalos do dia alvo.
+
+- A cobertura das previsões conta as previsões disponíveis por método.
+- A cobertura da avaliação conta os pares válidos de previsão e alvo
+  por método.
+- A cobertura comum conta os intervalos com pares válidos nos três métodos.
+
+A cobertura energética do histórico mede tempo integrado e é calculada
+separadamente. Na avaliação experimental, as previsões negativas finitas
+mantêm o seu valor no cálculo do erro quando o alvo é válido. Registam-se
+o mínimo previsto, os negativos e os motivos das exclusões.
 
 ### Configuração do no3 confirmada em 11/11/2026
 
@@ -1055,16 +1258,33 @@ A potência assumida continua sem calibração específica no no3.
 
 ## 7. Dependências e responsabilidades
 
+### Ambiente experimental comunicado
+
+| Componente | Versão |
+|---|---|
+| Python | 3.14.5 |
+| NumPy | 2.5.4 |
+| pandas | 3.1.0 |
+| scikit-learn | 1.9.1 |
+| pytest | 9.1.1 |
+
+O resultado de `treinar_random_forest` regista as versões de Python,
+NumPy, pandas e scikit-learn. A versão de pytest identifica o ambiente
+de testes. Estas versões descrevem a experiência comunicada.
+
+### Responsabilidades e integração
+
 | Responsável | Informação ou entrega necessária |
 |---|---|
 | Luís — servidor | Consulta de histórico por nó e período, autenticação e significado dos horários |
 | Ricardo — base de dados | Estrutura e unidades dos dados energéticos e das previsões |
 | Grupo — hardware | Medições ou estimativas calibradas de consumo e registo das mudanças de sensores |
 | Francisco — dashboard | Horizonte das previsões e dados necessários para apresentação |
-| Diego — IA | Preparação, modelos, avaliação, testes e formato proposto dos resultados |
+| Diego — IA | Preparação, baseline, treino, avaliação temporal, testes e formato proposto dos resultados |
 
-A aquisição do histórico pela IA já utiliza a API,
-sem ligação direta ao MySQL.
+A aquisição do histórico pela IA já utiliza a API, sem ligação direta
+ao MySQL. As previsões experimentais ficam em memória. O envio à API
+e a apresentação no dashboard continuam pendentes (RF-IA-10).
 
 O endpoint de envio das previsões, a autenticação e o formato
 do JSON ainda serão acordados com os responsáveis.
@@ -1093,7 +1313,8 @@ a BD definitiva ou a API de previsões estejam concluídas.
   com energia em mWh e Wh, cobertura, origem e referências.
 - O no3 dispõe de entradas e alvos associados com configuração
   verificada retrospetivamente.
-- No no5, a corrente corresponde ao conjunto dos dois LEDs.
+- No no4, já foram comunicadas a divisão ativa (cozinha) e a configuração física.
+- No no5, a corrente conjunta dos dois LEDs representa o total da iluminação.
 
 ### Pendências efetivas
 
@@ -1103,11 +1324,11 @@ a BD definitiva ou a API de previsões estejam concluídas.
 - Completar regras físicas e unidades por configuração,
   quando ainda não demonstradas, e esclarecer luz_pct quando necessário.
 - Manter o registo de mudanças de localização e hardware.
-- No no4, confirmar divisão ativa, períodos de estabilidade
-  e referência energética.
+- No no4, confirmar o período de estabilidade e a potência de referência.
 - No no5, confirmar a interpretação final de led_pct e validar
   a integração do âmbito total no dataset, se autorizada.
-- Definir critérios de suficiência dos dados e avaliação dos modelos.
+- Definir critérios de suficiência dos dados e de aceitação do MAE
+  e da cobertura para utilização operacional.
 - Acordar o contrato de disponibilização das previsões à API
   e ao dashboard.
 
@@ -1121,16 +1342,23 @@ A referência de 17,9 mW do no3 permanece igualmente assumida.
 
 | Risco ou limitação | Tratamento previsto |
 |---|---|
-| Histórico curto e heterogéneo | Continuar a recolha e distinguir nós, sensores e períodos antes de avaliar modelos |
+| Histórico curto e heterogéneo | Ampliar a recolha e avaliar a generalização por nó, configuração e período |
+| Métodos com coberturas diferentes | Comparar o MAE nos intervalos comuns e reportar a cobertura e as exclusões de cada método |
+| Previsões negativas | Preservar os valores na avaliação experimental e definir uma política de não negatividade para utilização operacional |
 | Disponibilidade e precisão dos dados energéticos | Ampliar o histórico do no1, documentar a tensão assumida e validar as estimativas dos restantes nós |
 | Falhas de recolha | Medir intervalos e sinalizar períodos incompletos |
 | Mudanças de sensores | Registar datas e distinguir os períodos de recolha |
 | Diferenças de fusos horários | Uniformizar instantes em UTC |
-| Uso de informação futura no treino ou avaliação | Separação temporal e controlo das variáveis disponíveis |
-| Interfaces ainda indefinidas | Acordar o contrato da API antes da integração |
+| Uso de informação futura no treino ou avaliação | Respeitar os cortes históricos, produzir previsões antes da associação dos alvos e manter o teste reservado separado da validação |
+| Contrato de envio das previsões por acordar | Definir a interface da API com os responsáveis pela integração |
 
 ### Limitações do estado atual
 
+- As 18 observações de treino e um único dia de validação do no1
+  limitam as conclusões sobre outros dias, instalações e configurações.
+  A experiência não avaliou o contributo da meteorologia.
+- Os modelos ajustados permanecem em memória. A persistência e a
+  geração operacional de previsões continuam pendentes.
 - Alvos completos não garantem entradas históricas suficientes.
 - Uma potência assumida não equivale a uma potência calibrada.
 - A confirmação retrospetiva de hardware é informação de controlo,
@@ -1221,51 +1449,62 @@ pelo responsável pelo repositório, após revisão.
 
 ## 10. Próximas etapas
 
-### Fase 1 — Estado das tarefas originalmente planeadas
+### Fase 1 — Encerramento no âmbito validado em 02/12/2026
 
 | Tarefa original | Estado consolidado |
 |---|---|
-| Consolidar a seleção dos alvos energéticos | Implementada para as duas origens; documentação em consolidação |
+| Consolidar a seleção dos alvos energéticos | Implementada e verificada para as duas origens energéticas |
 | Generalizar o processamento por nó e divisão | Módulos reutilizáveis implementados; validação real depende das configurações e dados de cada nó |
 | Alargar a estimativa por PWM | Verificada no no3 e utilizada na preparação das entradas do no2 com referência explícita |
 | Integrar meteorologia por localização e período | Aquisição por nó implementada; cruzamentos históricos demonstrados no no1 e no3 |
 | Preservar previsões meteorológicas e disponibilidade | Aquisição e seleção implementadas; caso real elegível e caso tardio verificados |
 | Construir entradas e associar alvos posteriormente | Implementado; caso integrado demonstrado no no3 |
-| Rever os critérios de conclusão | Em consolidação documental |
+| Rever os critérios de conclusão | Fase encerrada com 573 testes aprovados e com os limites indicados abaixo |
 
 A meteorologia inicial de outubro pertence ao no3.
 As aquisições posteriores não ficam limitadas a esse nó.
 
-### Verificações finais para o encerramento
-
-1. Concluir a revisão de engenharia_software.md e do README.
-2. Confirmar a coerência entre requisitos, módulos, testes
-   e verificações reais.
-3. Aprovar explicitamente o âmbito de encerramento e as pendências
-   que ficam registadas para trabalho posterior.
-
-O último ponto de controlo comunicado é de 573 testes aprovados.
-Não é necessário repetir aquisições ou processamento apenas
-para atualizar a documentação.
-
-### Limites do âmbito demonstrado
+#### Âmbito demonstrado por nó e pendências
 
 - no3: caso integrado de entradas, alvos e configuração verificado.
 - no1: histórico, energia e preparação das entradas com configuração
-  verificados; sem demonstração de um caso preditivo completo.
+  verificados na Fase 1. A validação preditiva inicial consta da Fase 2.
 - no2: histórico e preparação das entradas das duas divisões
   com configurações e potência assumida verificados.
-- no4: confirmações ainda necessárias para um caso energético integrado.
+- no4: cozinha e configuração física comunicadas. Faltam o período
+  de estabilidade e a potência de referência.
 - no5: cálculo agregado específico verificado; integração desse âmbito
   no dataset e eventual utilização conjunta ainda pendentes.
 
-O encerramento da Fase 1 não deve ser apresentado como validação
-completa dos cinco nós ou autorização automática para treino.
-A passagem à Fase 2 depende de decisão explícita.
+O encerramento da Fase 1 não implica validação integral dos cinco nós
+nem autoriza automaticamente a utilização de todos os históricos no treino.
 
-### Fase 2 — Previsão e avaliação, ainda não iniciada
+### Protocolo do teste reservado
 
-1. Implementar a referência simples documentada.
-2. Implementar Regressão Linear e Random Forest.
-3. Avaliar com MAE, separação temporal e controlo de informação futura.
-4. Integrar as previsões com a API e o dashboard.
+O teste do no1 para a emissão de 06/11/2026 e o dia alvo 07/11/2026
+continua **pendente**. O protocolo aprovado prevê os seguintes passos.
+
+1. Manter as mesmas 18 observações de treino, os preditores na ordem
+   registada na secção 5 e os mesmos hiperparâmetros. Reutilizar os
+   modelos ajustados. Reproduzir o treino original apenas se necessário
+   para recuperar as instâncias, sem reajuste com os dados de validação.
+2. Respeitar os cortes históricos e atualizar o histórico do baseline
+   para a emissão de teste pelas mesmas regras de disponibilidade,
+   janela, configuração e cobertura.
+3. Produzir as previsões dos três métodos para a mesma emissão antes
+   de associar os alvos. Só depois associar e verificar os alvos do teste.
+4. Comparar o MAE dos três métodos nos intervalos comuns. Apresentar
+   também o MAE e a cobertura individuais, a cobertura comum, as exclusões
+   com os respetivos motivos e as previsões negativas sem truncamento.
+
+### Trabalho posterior da Fase 2
+
+1. Ampliar os históricos e avaliar a generalização em mais dias,
+   respeitando a configuração e o âmbito elétrico de cada instalação.
+2. Estudar a presença histórica como a duração do sinal ativo dividida
+   pelo tempo efetivamente observado e elegível. A proporção de leituras
+   com presença da agregação inicial não mede essa duração.
+3. Implementar a persistência dos modelos e a geração operacional de
+   previsões. Definir a política de não negatividade para essa utilização.
+4. Acordar o contrato de integração, enviar as previsões à API (RF-IA-10)
+   e disponibilizá-las no dashboard.
