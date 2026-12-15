@@ -10,12 +10,23 @@ A referência funcional utilizada na preparação é uma emissão
 às 20h locais. O dia alvo é delimitado pelas duas meias-noites
 locais seguintes, podendo conter 23, 24 ou 25 intervalos horários.
 
-Está prevista a comparação entre uma referência histórica simples,
-Regressão Linear e Random Forest, com MAE e avaliação temporal.
-
-A Fase 2, relativa aos modelos, ainda não foi iniciada.
+A comparação entre o baseline histórico, a Regressão Linear e o Random
+Forest usa o erro absoluto médio (MAE) em mWh, com separação temporal
+entre treino, validação e teste.
 
 ## Estado atual
+
+Em 15/12/2026, a **Fase 2 está em desenvolvimento**. Os três métodos
+estão implementados e a avaliação retrospetiva inicial está concluída.
+O baseline teve o menor MAE no único dia de validação conjunta do no1.
+O teste reservado e a avaliação da generalização continuam pendentes.
+Os [resultados experimentais da Fase 2](docs/engenharia_software.md#resultados-experimentais-da-fase-2)
+detalham a cobertura do no3 e a comparação dos métodos no no1.
+
+### Fase 1 — Infraestrutura e preparação dos dados
+
+A Fase 1 foi encerrada em 02/12/2026 no âmbito validado.
+As verificações seguintes documentam a evolução desta fase.
 
 - Ambiente Python e dependências configurados.
 - Amostra JSON de 50 leituras do no3 preservada.
@@ -31,13 +42,13 @@ A Fase 2, relativa aos modelos, ainda não foi iniciada.
 - Cálculo energético horário implementado e executado para o no1.
 - Processadas 5 734 leituras da sala do no1 relativas a 02/11/2026.
 - Produzidos 24 resumos energéticos horários.
-- Treino e avaliação dos modelos ainda pendentes.
 - Aquisição meteorológica pela API implementada em módulos próprios, distinguindo meteorologia histórica de previsões para o dia seguinte.
+- Cruzamentos com meteorologia histórica verificados nos nós no1 e no3.
 - 178 testes automáticos aprovados na execução de 09/11/2026.
 - Aquisição do histórico SmartLight por nó e período, com autenticação
   pelo cabeçalho X-Chave e paginação.
 - Validação reutilizável do histórico: estrutura, timestamps, duplicados, intervalos e cobertura temporal.
-  - 215 testes automáticos aprovados na execução de 11/11/2026.
+- 215 testes automáticos aprovados na execução de 11/11/2026.
 - Estimativa energética por PWM implementada e verificada no no3, com potência de referência assumida e explicitamente identificada.
 - Validação de recebido_ts e identificação de disponibilidade desconhecida
   nos históricos antigos.
@@ -51,31 +62,25 @@ A Fase 2, relativa aos modelos, ainda não foi iniciada.
 - Verificações adicionais das entradas do no1 e das duas divisões do no2.
 - Função específica para o total da iluminação do no5; integração
   desse âmbito no dataset ainda pendente.
-- Último resultado comunicado da suite completa: 573 testes aprovados.
-
-Os resultados iniciais acima são preservados como referências históricas.
-O caso integrado do no3 possui histórico de entrada limitado e não
-comprova suficiência estatística para treino.
-
-A Fase 1 encontra-se em consolidação documental.
-A Fase 2 ainda não foi iniciada.
 
 ## Organização
 
-- data/raw/: dados originais, apenas locais.
-- data/processed/: dados preparados, apenas locais.
-- src/: scripts Python.
-- tests/: testes automáticos com dados fictícios.
-- outputs/: futuros resultados, métricas e gráficos.
-- requirements.txt: dependências do ambiente.
+Na pasta `ai/`, o código e os testes de previsão estão separados dos
+módulos de aquisição e preparação de dados.
+
+- `data/raw/` e `data/processed/` guardam os dados originais e preparados localmente.
+- `src/` contém os módulos Python, incluindo `src/previsao/` para o baseline, o treino e a avaliação.
+- `tests/` contém os testes automáticos com dados fictícios, incluindo os três módulos de teste em `tests/test_previsao/`.
+- `outputs/` destina-se a resultados, métricas e gráficos.
+- `requirements.txt` identifica as dependências do ambiente.
 
 Os dados reais, credenciais e o ambiente virtual não devem
 ser publicados no Git.
 
 ## Executar
 
-Executar na raiz do repositório, com ai/.venv ativo.
-Os ficheiros de dados reais devem existir localmente.
+Executar na raiz do repositório, com `ai/.venv` ativo.
+Os exemplos que usam dados reais exigem os respetivos ficheiros locais.
 
 Os exemplos seguintes preservam os caminhos e períodos utilizados
 nas verificações anteriores. Alguns comandos iniciais usam fontes
@@ -127,11 +132,6 @@ python -m ai.src.agregar_por_hora --amostra
 Acrescentar --detalhes ao comando de agregação para apresentar
 cada resumo horário no terminal.
 
-Executar todos os testes:
-
-```powershell
-python -m pytest ai/tests -q
-```
 Preparar a meteorologia horária do JSON local:
 
 ```powershell
@@ -159,6 +159,7 @@ A tensão assumida e o limite entre leituras são configuráveis:
 ```powershell
 python -m ai.src.calcular_energia --tensao 3.3 --limite-intervalo 30
 ```
+
 ### Adquirir um histórico do servidor
 
 ```powershell
@@ -285,6 +286,24 @@ Preserva a origem energética e a referência aplicável.
 Os campos de referência não aplicáveis ficam vazios.
 A seleção não transforma uma estimativa numa medição física.
 
+### Utilizar os módulos de previsão
+
+Os três módulos de `ai.src.previsao` expõem funções Python que trabalham
+em memória. Não têm interface de linha de comandos.
+
+- **`baseline.py`** — `prever_baseline(entradas, *entradas_adicionais)`
+  usa entradas verificadas da Fase 1, sem alvos futuros. Seleciona a
+  ocorrência completa mais recente da mesma hora local e indica a cobertura.
+- **`treinar_modelos.py`** — `treinar_regressao_linear(linhas, corte_treino)`
+  e `treinar_random_forest(linhas, corte_treino)` recebem linhas históricas
+  com alvos associados. Ambas usam `preparar_treino` para selecionar as
+  observações elegíveis e os preditores.
+- **`avaliar_modelos.py`** — `produzir_previsoes(entradas, linear, floresta)`
+  recebe as entradas da nova emissão sem alvos e os dois resultados de
+  treino. Calcula também o baseline. Só depois de obter os alvos se chama
+  `avaliar_modelos(resultado, alvos)` para comparar o MAE de cada método
+  nos seus pares válidos e nos intervalos comuns aos três.
+
 ## Entrada e saída
 
 Caminhos relativos à raiz do repositório:
@@ -346,7 +365,7 @@ O cruzamento utiliza leituras.tsv e o JSON meteorológico.
 Os dados diários permanecem no JSON original e ainda não são validados
 nem utilizados no cruzamento.
 
-Os módulos acrescentados posteriormente podem ser consultados
+Os módulos da Fase 1 indicados abaixo podem ser consultados
 com --help, sem adquirir dados nem exportar resultados:
 
 ```powershell
@@ -406,11 +425,13 @@ Meteorologia histórica não substitui previsões indisponíveis.
 
 Os alvos futuros são associados posteriormente e não recebem
 o corte da emissão aplicado às entradas.
-Os campos alvo_* e qa_* não devem ser utilizados como preditores.
+Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 
 ## Limitações atuais
 
-- A amostra é pequena e destina-se a validar o processamento.
+- O treino inicial usou apenas 18 observações da sala do no1. A Regressão Linear produziu previsões negativas na validação, incluídas no MAE sem truncamento.
+- Os modelos ajustados permanecem em memória. A geração operacional de previsões e a integração com a API e o dashboard continuam pendentes.
+- A amostra JSON de 50 leituras do no3 destina-se a validar o processamento.
 - No histórico digital do no3, luz_pct é nulo.
 - Os valores nulos são preservados, ficando vazios no CSV.
 - led_pct indica a intensidade comandada ao LED, não energia medida.
@@ -437,7 +458,7 @@ Os campos alvo_* e qa_* não devem ser utilizados como preditores.
 - Os comandos iniciais de análise e agregação continuam orientados para os exemplos do no3. Os módulos posteriores recebem nó e divisão quando aplicável; a validação real varia por instalação.
 - Intervalos superiores a 30 segundos geram alertas configuráveis, mas não confirmam perda de dados.
 - A análise cobre apenas os intervalos internos dos dados disponíveis.
-- O histórico do no3 abrange 24 a 30 de outubro de 2026, com dias parciais.
+- O histórico inicial do no3 abrange 24 a 30 de outubro de 2026, com dias parciais.
 - luz_raw tem 2 519 valores ausentes no histórico do no3. Esta contagem não descreve as aquisições posteriores de novembro.
 - hora ausente no TSV não significa ausência de timestamp.
 - numero_leituras_luz_raw conta valores disponíveis, não medições fisicamente validadas.
@@ -445,7 +466,7 @@ Os campos alvo_* e qa_* não devem ser utilizados como preditores.
 - Não se devem misturar luminosidade digital, valores analógicos e lux.
 - Históricos sem recebido_ts não comprovam disponibilidade numa emissão.
 - O caso integrado do no3 tem histórico de entrada limitado, apesar de possuir 24 alvos disponíveis.
-- No no4, permanecem pendentes a divisão ativa, os períodos de estabilidade e a referência energética.
+- No no4, já foram comunicadas a divisão ativa (cozinha) e a configuração física. Faltam o período de estabilidade e a potência de referência.
 - No no5, calcular_total_iluminacao utiliza a corrente conjunta transportada no registo da sala; não calcula energia individual de cada divisão.
 - A tensão do no5 é assumida como 3,3 V. O corte provisório de qualidade de 30/11 às 22h UTC não representa uma alteração física.
 - A interpretação de led_pct no firmware final do no5 continua por confirmar; o cálculo pela corrente conjunta não depende dele.
@@ -453,9 +474,40 @@ Os campos alvo_* e qa_* não devem ser utilizados como preditores.
 
 ## Implementação e testes
 
-O projeto segue o Modelo em V.
+O projeto segue o Modelo em V. A [Engenharia de Software](docs/engenharia_software.md)
+relaciona os requisitos com os testes e as verificações manuais.
 
-Nesta componente, os testes automáticos verificam:
+Os resultados locais comunicados totalizam **769 testes aprovados em
+8,36 segundos**. Aos 573 da Fase 1 somam-se 196 da Fase 2, executados
+em 4,49 segundos. A atualização documental não repetiu os testes.
+
+### Comandos de teste
+
+```powershell
+# Módulos da Fase 2, individualmente
+python -m pytest ai/tests/test_previsao/test_baseline.py -q
+python -m pytest ai/tests/test_previsao/test_treinar_modelos.py -q
+python -m pytest ai/tests/test_previsao/test_avaliar_modelos.py -q
+
+# Fase 2
+python -m pytest ai/tests/test_previsao -q
+
+# Suite completa da componente de IA
+python -m pytest ai/tests -q
+```
+
+### Fase 2 — Previsão e avaliação
+
+| Módulo | Testes | Regras verificadas |
+|---|---:|---|
+| Baseline | 59 | Referência histórica, cobertura e dias de 23, 24 ou 25 horas |
+| Treino | 87 (74 anteriores + 13 novos) | Cortes, preditores e ajuste da Regressão Linear e do Random Forest |
+| Avaliação | 50 | Previsão sem alvos futuros, MAE individual e comum, exclusões e valores negativos |
+
+### Fase 1 — Verificações e contagens históricas
+
+Os testes iniciais da Fase 1 abrangem as seguintes verificações.
+
 - Preservação dos dados originais e de luz_pct nulo.
 - Conversão do timestamp para UTC.
 - Ordenação cronológica.
@@ -469,7 +521,8 @@ Nesta componente, os testes automáticos verificam:
 - Configuração do limite e rejeição de limites inválidos.
 - Preservação da entrada durante a análise.
 
-Resultado: 573 testes automáticos aprovados.
+Os 573 testes da Fase 1 distribuem-se por 22 grupos, incluindo os
+casos parametrizados.
 
 - 27 de importação TSV.
 - 16 no ficheiro de preparação.
@@ -493,15 +546,6 @@ Resultado: 573 testes automáticos aprovados.
 - 24 de preparação do dataset de entradas.
 - 29 de associação posterior dos alvos energéticos.
 - 21 de verificação da configuração histórica.
-
-Estas contagens incluem os casos parametrizados.
-
-Os 22 grupos totalizam 573 testes.
-O resultado corresponde à última execução comunicada,
-não a uma nova execução realizada durante a atualização documental.
-
-A rastreabilidade detalhada encontra-se em
-[Engenharia de Software](docs/engenharia_software.md).
 
 Os testes adicionais verificam seleção do nó, conversão de tipos,
 NULL e células vazias, estrutura do TSV, UTF-8 com BOM,
@@ -531,7 +575,7 @@ Os testes posteriores abrangem também:
 
 As consultas reais são verificações manuais de integração.
 Os testes não comprovam calibração física, suficiência estatística
-ou precisão dos futuros modelos.
+ou capacidade de generalização dos modelos.
 
 Os testes energéticos verificam conversão de unidades, preservação
 da entrada, integração por trapézios, divisão nas fronteiras horárias,
@@ -542,19 +586,12 @@ e respostas com mais páginas.
 
 ## Próximas etapas
 
-### Fase 1 — Infraestrutura e preparação dos dados
-
-1. Consolidar a documentação da seleção dos alvos energéticos, já implementada e testada para as duas origens energéticas.
-2. Consolidar a validação por nó e divisão dos módulos reutilizáveis existentes, preservando diferenças de sensores, unidades, localização e fuso horário.
-3. Manter as referências assumidas explícitas: 17,9 mW no no3 e 18,5 mW por LED no no2. O no4 continua dependente das confirmações necessárias; não assumir uma potência por analogia.
-4. Preservar a associação meteorológica por localização e período. A aquisição por nó está implementada e os cruzamentos históricos foram demonstrados no no1 e no3. O conjunto inicial de outubro permanece específico do no3.
-5. Consolidar a documentação da aquisição e seleção de previsões meteorológicas, já implementadas e verificadas com casos elegíveis e não elegíveis.
-6. Consolidar o contrato das entradas e da associação posterior dos alvos, já implementados e demonstrados no caso integrado do no3. A integração do âmbito total do no5 permanece pendente.
-7. Rever e aprovar o âmbito de encerramento da Fase 1, registando as limitações antes de iniciar os modelos.
-
-### Fase 2 — Previsão e avaliação, ainda não iniciada
-
-1. Implementar a referência simples documentada.
-2. Implementar Regressão Linear e Random Forest.
-3. Avaliar com MAE, separação temporal e controlo de informação futura.
-4. Integrar as previsões com a API e o dashboard.
+1. Avaliar o dia alvo 07/11/2026 do no1 segundo o
+   [protocolo do teste reservado](docs/engenharia_software.md#protocolo-do-teste-reservado),
+   sem reajustar os modelos com os dados de validação.
+2. Ampliar os históricos por instalação e avaliar a generalização.
+   Estudar a presença histórica pela duração do sinal ativo dividida
+   pelo tempo efetivamente observado e elegível.
+3. Implementar a persistência dos modelos e a geração operacional de
+   previsões. Definir uma política de não negatividade.
+4. Acordar o contrato e integrar as previsões com a API e o dashboard.
