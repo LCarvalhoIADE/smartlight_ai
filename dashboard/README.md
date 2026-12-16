@@ -4,9 +4,11 @@ Página web onde se consulta o estado da iluminação de cada casa. Funciona no 
 
 ## O que mostra
 
+- **Início de sessão** (RF02, RF03): só se vê o painel depois de entrar, e a ligação «Sair» termina a sessão.
+- **A lista das casas sem comunicação** (RF40), no topo da página, com o tempo decorrido desde a última leitura.
 - **As casas agrupadas por país**, com a bandeira e a hora local de cada país.
 - **Cada casa como um desenho**, com telhado, chaminé e paredes numa cor própria. Cada divisão é uma sala do desenho, que fica amarela com a intensidade do LED: apagada a 0 %, amarelo forte a 100 %.
-- **Em cada divisão:** o nome, a intensidade do LED e um ícone de pessoa quando há presença.
+- **Em cada divisão:** o nome, a intensidade do LED e um ponto no canto quando há presença.
 - **O estado da comunicação de cada casa:** «A comunicar» (círculo cheio) ou «Sem comunicação há X min» (quadrado vazio, a vermelho). O estado nunca é indicado só pela cor. Uma casa fica sem comunicação quando passa mais tempo sem enviar leituras do que o valor de `offline_s` (60 s por omissão).
 - **Divisões paradas:** as divisões sem leituras há mais de 24 horas ficam escondidas. Se a casa estiver toda parada, mostra-se tudo, esbatido, para se ver que está offline.
 - **O detalhe da divisão escolhida** (carregando na sala do desenho, ou com o teclado):
@@ -29,6 +31,8 @@ O consumo conta desde a meia-noite, na hora local da casa. Cada leitura conta du
 | Ficheiro | Função |
 |---|---|
 | `index.php` | Estrutura da página: cabeçalho, zona das casas e painel de detalhe. |
+| `login.php` e `logout.php` | Início e fim de sessão. |
+| `inc/auth.php` | Controla a sessão e protege a página e os pedidos de dados. |
 | `dados.php` | Pede os dados à API do servidor e devolve-os à página em JSON (`?o=estado`, `?o=nos` ou `?o=historico`). |
 | `exemplo.php` | Dados inventados de quatro casas, para testar sem servidor. |
 | `assets/painel.js` | Desenha as casas, o detalhe, o gráfico e o consumo, e atualiza a página. |
@@ -51,8 +55,9 @@ A chave fica só no servidor do dashboard: o browser nunca a vê.
 
 1. Copiar `config.php.example` para `config.php`. Este ficheiro não vai para o repositório.
 2. Preencher `url_base` com o endereço do servidor (sem barra no fim) e `chave` com a chave de leitura.
-3. Para testar sem servidor, pôr `exemplo` a `true`.
-4. Para testar no PC: `php -S localhost:8000 -t dashboard`, a partir da pasta do repositório.
+3. Em `utilizadores`, trocar o valor de exemplo pelo hash da palavra-passe, gerado com `php -r "echo password_hash('PALAVRA_PASSE', PASSWORD_DEFAULT);"`.
+4. Pôr `exemplo` a `false` para ver os dados reais. No modelo vem a `true`, que mostra dados inventados e serve para testar sem servidor.
+5. Para testar no PC: `php -S localhost:8000 -t dashboard`, a partir da pasta do repositório.
 
 A disposição das divisões dentro de cada casa está em `PLANTAS`, no início do `painel.js`. As divisões que não estão lá são arrumadas automaticamente.
 
@@ -65,12 +70,12 @@ A disposição das divisões dentro de cada casa está em `PLANTAS`, no início 
 
 ## Ainda falta
 
-- O início de sessão.
-- A lista das casas sem comunicação (RF40). Por agora, cada casa mostra o seu estado.
+- Terminar a sessão ao fim de 30 minutos sem atividade (RF05).
 - A escolha do período do histórico (RF15): por agora, só as últimas 24 horas.
+- O consumo medido da maquete (nó 5): por agora é estimado pela intensidade do LED, como nos nós 2, 3 e 4.
 - A meteorologia, as previsões da IA e os alertas.
 - A disposição real das divisões das casas 1, 3 e 4 em `PLANTAS`.
 
 ## Estado
 
-Em desenvolvimento. A primeira versão está prevista para o protótipo de 30 de novembro.
+Em desenvolvimento. A primeira versão foi apresentada com o protótipo, a 30 de novembro de 2026.
