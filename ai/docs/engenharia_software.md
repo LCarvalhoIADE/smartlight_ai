@@ -38,11 +38,11 @@ aquisição, validação, preparação energética, meteorologia,
 disponibilidade temporal, configurações históricas, preparação
 das entradas e associação posterior dos alvos.
 
-Em **15/12/2026**, a **Fase 2 está em desenvolvimento**. O baseline
+Em **16/12/2026**, a **Fase 2 está em desenvolvimento**. O baseline
 histórico, a Regressão Linear e o Random Forest estão implementados.
-A avaliação retrospetiva inicial com erro absoluto médio (MAE) e
-separação temporal está concluída. A secção 5 regista os resultados
-do no3 e do no1. O teste reservado do no1 continua pendente.
+O teste reservado do no1 concluiu o primeiro ensaio técnico dos três
+métodos, com erro absoluto médio (MAE) e separação temporal entre
+treino, validação e teste. A secção 5 regista os resultados do no3 e do no1.
 
 A geração de entradas e alvos não comprova suficiência estatística
 para treino nem calibração física das medições e estimativas.
@@ -63,8 +63,8 @@ individual da sala onde o valor é transportado.
 | RF-IA-05 | Exportar as leituras preparadas para CSV | Implementado |
 | RF-IA-06 | Sinalizar possíveis interrupções e produzir resumos horários | Implementado para o no3; não comprova cobertura completa |
 | RF-IA-07 | Obter meteorologia e associá-la por localização e hora | Preparação e cruzamento iniciais do no3 preservados; aquisição por nó e cruzamento com alvos posteriormente implementados; distinguir meteorologia histórica de previsão disponível na emissão |
-| RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Três métodos implementados e comparados na validação do no1 |
-| RF-IA-09 | Avaliar previsões com MAE e separação temporal | Avaliação retrospetiva inicial concluída com MAE individual e comum. Teste reservado pendente |
+| RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Três métodos implementados e comparados na validação e no teste reservado do no1 |
+| RF-IA-09 | Avaliar previsões com MAE e separação temporal | Avaliação retrospetiva inicial concluída com MAE individual e comum na validação e no teste reservado |
 | RF-IA-10 | Enviar previsões para a API do projeto | Pendente de acordo sobre o contrato e de implementação da integração |
 | RF-IA-11 | Calcular energia por hora UTC a partir de corrente medida, tensão assumida e intervalos reais, registando cobertura e âmbito elétrico | Implementado e verificado com no1; função específica acrescentada para o total da iluminação do no5 |
 | RF-IA-12 | Adquirir histórico por nó e período através da API, com autenticação X-Chave, paginação e gravação local protegida | Implementado; utilizado nas aquisições dos diferentes nós |
@@ -499,7 +499,7 @@ elegíveis. A validação física dos sensores continua separada.
 | RF-IA-06 | Resumo de qualidade, intervalos, fronteira do alerta, configuração do limite, médias horárias, separação por hora/dia/divisão e tratamento de nulos | Testes aprovados; análise de qualidade e agregação horária implementadas |
 | RF-IA-07 | 31 testes de preparação, 15 de cruzamento inicial, 29 de aquisição histórica e 24 de cruzamento com alvos | Testes aprovados; cruzamentos históricos reais demonstrados no no1 e no3 |
 | RF-IA-08 | Seleção da mesma hora local, preparação comum do treino e previsão para a mesma emissão | Baseline verificado no no3 e três métodos comparados no no1 |
-| RF-IA-09 | MAE com erros conhecidos, pares válidos, interseção dos intervalos e previsões negativas | Validação do no1 em 24 intervalos comuns. Teste reservado pendente |
+| RF-IA-09 | MAE com erros conhecidos, pares válidos, interseção dos intervalos e previsões negativas | Validação e teste reservado do no1 concluídos com 24 intervalos comuns em cada dia |
 | RF-IA-10 | Envio de previsões à API | Integração pendente |
 | RF-IA-11 | 37 testes do módulo energético, incluindo integração, proteção da exportação e âmbito total | Execução real com no1 e verificação do recorte agregado do no5; calibração não comprovada |
 | RF-IA-12 | 22 casos automáticos de aquisição e execução real com 5 734 leituras em seis páginas | Testes aprovados e JSON guardado |
@@ -513,7 +513,7 @@ elegíveis. A validação física dos sensores continua separada.
 | RNF-IA-02 | Preservação da entrada nas funções preparar e analisar | Testes aprovados |
 | RNF-IA-03 | Configuração fixa do Random Forest, versões e repetibilidade dos ajustes com dados sintéticos | Ambiente comunicado na secção 7 e hiperparâmetros registados na experiência do no1 |
 | RNF-IA-05 | Testes de funções e integração entre os módulos de previsão com dados sintéticos | Resultados por ficheiro abaixo |
-| RNF-IA-06 | Exclusão de alvos posteriores ao corte de treino e rejeição de alvos futuros nas entradas de previsão | Treino e validação em dias distintos. Protocolo do teste reservado na secção 10 |
+| RNF-IA-06 | Exclusão de alvos posteriores ao corte de treino e rejeição de alvos futuros nas entradas de previsão | Treino, validação e teste em dias distintos, de acordo com o protocolo da secção 10 |
 
 ### Testes automáticos da Fase 1
 
@@ -1000,9 +1000,9 @@ Não foi autorizada a mistura com os históricos residenciais.
 
 ### Resultados experimentais da Fase 2
 
-As experiências comunicadas até 15/12/2026 respondem a duas questões.
-No no3, avaliou-se o efeito de ampliar o histórico do baseline.
-No no1, compararam-se três métodos para a mesma emissão.
+Os resultados comunicados até 15/12/2026 abrangem o efeito de ampliar
+o histórico do baseline no no3 e a validação conjunta dos três métodos
+no no1. A comparação no no1 inclui agora também o teste reservado.
 
 #### Baseline do no3 com dois históricos
 
@@ -1050,7 +1050,7 @@ assumida de 3,3 V, sem meteorologia.
 |---|---|---|---|
 | Treino | 02/11/2026 | 03/11/2026 | Alvos de treino até 04/11/2026 às 19h55 UTC |
 | Validação | 04/11/2026 | 05/11/2026 | Avaliação com corte em 06/11/2026 às 19h55 UTC |
-| Teste reservado | 06/11/2026 | 07/11/2026 | Pendente, segundo o protocolo da secção 10 |
+| Teste reservado | 06/11/2026 | 07/11/2026 | Avaliação concluída com corte em 08/11/2026 às 19h55 UTC, segundo o protocolo da secção 10 |
 
 Das 24 entradas de treino, os dois modelos usaram as mesmas
 18 observações. As seis restantes foram excluídas por falta de
@@ -1089,6 +1089,56 @@ Os quatro valores negativos entraram em ambos os cálculos do MAE
 sem truncamento. O baseline apresentou o menor MAE neste dia.
 Um único dia de validação é insuficiente para concluir que um método
 é superior em geral ou que os resultados se generalizam.
+
+#### Avaliação do teste reservado do no1 em 07/11/2026
+
+Seguiu-se o [protocolo aprovado](#protocolo-do-teste-reservado).
+Mantiveram-se os modelos ajustados às mesmas 18 observações de treino,
+os dois preditores selecionados e os hiperparâmetros definidos no treino.
+Não houve reajuste com os dados de validação.
+
+- Emissão de referência — 06/11/2026 às 20h UTC.
+- Corte dos sensores — 06/11/2026 às 19h55 UTC.
+- Dia-alvo — 07/11/2026.
+- Avaliação posterior — 08/11/2026 às 19h55 UTC.
+- Origem energética — corrente medida com tensão assumida de 3,3 V.
+- Meteorologia prevista — indisponível e fora dos preditores.
+
+Das 168 horas da janela histórica, 114 tinham cobertura completa,
+uma tinha cobertura parcial e 53 ficaram sem cobertura. A cobertura
+energética histórica foi de 68,4501%.
+
+Foram verificados 27 418 pontos de apoio das entradas e 5 722 pontos
+relativos aos alvos. As previsões foram produzidas antes da associação
+dos alvos.
+
+| Método | Pares válidos | MAE individual e comum (mWh) | Negativas | Mínimo previsto (mWh) |
+|---|---:|---:|---:|---:|
+| Baseline | 24 | 0,57281774 | 0 | 0,00279583 |
+| Regressão Linear | 24 | 0,61298583 | 4 | -0,13859212 |
+| Random Forest Regressor | 24 | 0,51841690 | 0 | 0,01836784 |
+
+A cobertura individual e a cobertura comum foram de 100%, sem exclusões.
+As quatro previsões negativas da Regressão Linear foram preservadas
+e incluídas no cálculo do MAE, sem truncamento.
+
+#### Comparação entre validação e teste
+
+| Método | MAE validação 05/11 (mWh) | MAE teste 07/11 (mWh) |
+|---|---:|---:|
+| Baseline | 0,05524648 | 0,57281774 |
+| Regressão Linear | 0,20330146 | 0,61298583 |
+| Random Forest Regressor | 0,23699843 | 0,51841690 |
+
+A ordenação dos métodos variou entre os dois dias avaliados. O baseline
+apresentou o menor MAE na validação e o Random Forest apresentou o menor
+MAE no teste. Os resultados não permitem atribuir as diferenças ao dia
+da semana.
+
+Com uma única emissão de teste, não há evidência suficiente para concluir
+que um método é superior em geral ou adequado à utilização operacional.
+O dia 07/11/2026 já foi observado e não poderá voltar a ser apresentado
+como teste inédito numa experiência posterior.
 
 ## 6. Decisões técnicas
 
@@ -1354,8 +1404,9 @@ A referência de 17,9 mW do no3 permanece igualmente assumida.
 
 ### Limitações do estado atual
 
-- As 18 observações de treino e um único dia de validação do no1
-  limitam as conclusões sobre outros dias, instalações e configurações.
+- No no1, as 18 observações de treino, um único dia de validação e um
+  único dia de teste limitam as conclusões sobre outros dias, instalações
+  e configurações.
   A experiência não avaliou o contributo da meteorologia.
 - Os modelos ajustados permanecem em memória. A persistência e a
   geração operacional de previsões continuam pendentes.
@@ -1468,7 +1519,7 @@ As aquisições posteriores não ficam limitadas a esse nó.
 
 - no3: caso integrado de entradas, alvos e configuração verificado.
 - no1: histórico, energia e preparação das entradas com configuração
-  verificados na Fase 1. A validação preditiva inicial consta da Fase 2.
+  verificados na Fase 1. A validação e o teste reservado constam da Fase 2.
 - no2: histórico e preparação das entradas das duas divisões
   com configurações e potência assumida verificados.
 - no4: cozinha e configuração física comunicadas. Faltam o período
@@ -1481,8 +1532,9 @@ nem autoriza automaticamente a utilização de todos os históricos no treino.
 
 ### Protocolo do teste reservado
 
-O teste do no1 para a emissão de 06/11/2026 e o dia alvo 07/11/2026
-continua **pendente**. O protocolo aprovado prevê os seguintes passos.
+O teste do no1 para a emissão de 06/11/2026 e o dia-alvo 07/11/2026
+foi **concluído** de acordo com o protocolo aprovado abaixo. A secção 5
+regista os [resultados experimentais](#resultados-experimentais-da-fase-2).
 
 1. Manter as mesmas 18 observações de treino, os preditores na ordem
    registada na secção 5 e os mesmos hiperparâmetros. Reutilizar os
@@ -1499,11 +1551,13 @@ continua **pendente**. O protocolo aprovado prevê os seguintes passos.
 
 ### Trabalho posterior da Fase 2
 
-1. Ampliar os históricos e avaliar a generalização em mais dias,
-   respeitando a configuração e o âmbito elétrico de cada instalação.
-2. Estudar a presença histórica como a duração do sinal ativo dividida
-   pelo tempo efetivamente observado e elegível. A proporção de leituras
-   com presença da agregação inicial não mede essa duração.
+1. Ampliar os históricos e preparar uma avaliação temporal com várias
+   emissões e novos dias de teste para avaliar a generalização, respeitando
+   a configuração e o âmbito elétrico de cada instalação.
+2. Numa experiência posterior, estudar a presença histórica como a duração
+   do sinal ativo dividida pelo tempo efetivamente observado e elegível.
+   A proporção de leituras com presença da agregação inicial não mede
+   essa duração.
 3. Implementar a persistência dos modelos e a geração operacional de
    previsões. Definir a política de não negatividade para essa utilização.
 4. Acordar o contrato de integração, enviar as previsões à API (RF-IA-10)

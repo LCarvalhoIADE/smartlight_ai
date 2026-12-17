@@ -16,10 +16,29 @@ entre treino, validação e teste.
 
 ## Estado atual
 
-Em 15/12/2026, a **Fase 2 está em desenvolvimento**. Os três métodos
-estão implementados e a avaliação retrospetiva inicial está concluída.
-O baseline teve o menor MAE no único dia de validação conjunta do no1.
-O teste reservado e a avaliação da generalização continuam pendentes.
+Em 16/12/2026, os três métodos estão implementados e o primeiro ensaio
+técnico está concluído. A **Fase 2** prossegue com a preparação de uma
+avaliação temporal com várias emissões.
+
+### Conclusão do primeiro ensaio técnico
+
+A avaliação retrospetiva inicial da sala do no1 usou corrente medida
+com tensão assumida de 3,3 V. O [teste reservado](docs/engenharia_software.md#protocolo-do-teste-reservado)
+correspondeu à emissão de 06/11/2026 às 20h UTC para o dia-alvo
+07/11/2026. Os três métodos foram avaliados nos mesmos 24 intervalos,
+com cobertura de 100% e sem exclusões.
+
+| Método | MAE (mWh) |
+|---|---:|
+| Baseline | 0,57281774 |
+| Regressão Linear | 0,61298583 |
+| Random Forest Regressor | 0,51841690 |
+
+O baseline apresentou o menor MAE na validação e o Random Forest
+apresentou o menor MAE neste teste. A dimensão reduzida da experiência
+ainda não permite tirar conclusões sobre a generalização nem selecionar
+um modelo definitivo.
+
 Os [resultados experimentais da Fase 2](docs/engenharia_software.md#resultados-experimentais-da-fase-2)
 detalham a cobertura do no3 e a comparação dos métodos no no1.
 
@@ -429,7 +448,7 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 
 ## Limitações atuais
 
-- O treino inicial usou apenas 18 observações da sala do no1. A Regressão Linear produziu previsões negativas na validação, incluídas no MAE sem truncamento.
+- O treino inicial usou apenas 18 observações da sala do no1. As previsões negativas da Regressão Linear entraram no cálculo do MAE sem truncamento, tanto na validação como no teste.
 - Os modelos ajustados permanecem em memória. A geração operacional de previsões e a integração com a API e o dashboard continuam pendentes.
 - A amostra JSON de 50 leituras do no3 destina-se a validar o processamento.
 - No histórico digital do no3, luz_pct é nulo.
@@ -586,12 +605,10 @@ e respostas com mais páginas.
 
 ## Próximas etapas
 
-1. Avaliar o dia alvo 07/11/2026 do no1 segundo o
-   [protocolo do teste reservado](docs/engenharia_software.md#protocolo-do-teste-reservado),
-   sem reajustar os modelos com os dados de validação.
-2. Ampliar os históricos por instalação e avaliar a generalização.
-   Estudar a presença histórica pela duração do sinal ativo dividida
-   pelo tempo efetivamente observado e elegível.
+1. Ampliar os históricos por instalação e preparar a avaliação temporal
+   com várias emissões, reservando novos dias de teste.
+2. Numa experiência posterior, estudar a presença histórica pela duração
+   do sinal ativo dividida pelo tempo efetivamente observado e elegível.
 3. Implementar a persistência dos modelos e a geração operacional de
    previsões. Definir uma política de não negatividade.
 4. Acordar o contrato e integrar as previsões com a API e o dashboard.
