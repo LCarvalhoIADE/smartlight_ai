@@ -9,7 +9,8 @@ no no1 usou apenas a hora local e o histórico energético.
 
 Responsável pela IA: Diego Silva.
 
-Esta componente inclui a preparação dos dados, os modelos e a avaliação.
+Esta componente inclui a preparação dos dados, o treino, a avaliação
+e a persistência local do Random Forest experimental.
 A integração das previsões está pendente. O servidor, a base de dados
 e o dashboard permanecem sob responsabilidade dos respetivos elementos
 do grupo.
@@ -38,11 +39,13 @@ aquisição, validação, preparação energética, meteorologia,
 disponibilidade temporal, configurações históricas, preparação
 das entradas e associação posterior dos alvos.
 
-Em **16/12/2026**, a **Fase 2 está em desenvolvimento**. O baseline
-histórico, a Regressão Linear e o Random Forest estão implementados.
-O teste reservado do no1 concluiu o primeiro ensaio técnico dos três
-métodos, com erro absoluto médio (MAE) e separação temporal entre
-treino, validação e teste. A secção 5 regista os resultados do no3 e do no1.
+Em **17/12/2026**, a **Fase 2 está em desenvolvimento**. Ao primeiro
+ensaio técnico do baseline histórico, da Regressão Linear e do Random
+Forest seguiu-se uma avaliação temporal com várias emissões da sala do
+no1. A secção 5 distingue as validações V1 e V2, a seleção experimental
+do Random Forest, o ajuste final, o teste de 07 a 13/12/2026 e a
+verificação da persistência. A avaliação preditiva usa o erro absoluto
+médio (MAE) em mWh.
 
 A geração de entradas e alvos não comprova suficiência estatística
 para treino nem calibração física das medições e estimativas.
@@ -63,8 +66,8 @@ individual da sala onde o valor é transportado.
 | RF-IA-05 | Exportar as leituras preparadas para CSV | Implementado |
 | RF-IA-06 | Sinalizar possíveis interrupções e produzir resumos horários | Implementado para o no3; não comprova cobertura completa |
 | RF-IA-07 | Obter meteorologia e associá-la por localização e hora | Preparação e cruzamento iniciais do no3 preservados; aquisição por nó e cruzamento com alvos posteriormente implementados; distinguir meteorologia histórica de previsão disponível na emissão |
-| RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Três métodos implementados e comparados na validação e no teste reservado do no1 |
-| RF-IA-09 | Avaliar previsões com MAE e separação temporal | Avaliação retrospetiva inicial concluída com MAE individual e comum na validação e no teste reservado |
+| RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Três métodos implementados. Random Forest selecionado como candidato experimental antes do teste final do no1 |
+| RF-IA-09 | Avaliar previsões com MAE e separação temporal | Primeiro ensaio e avaliação ampliada concluídos, com validações V1 e V2 e teste final de 07 a 13/12/2026 |
 | RF-IA-10 | Enviar previsões para a API do projeto | Pendente de acordo sobre o contrato e de implementação da integração |
 | RF-IA-11 | Calcular energia por hora UTC a partir de corrente medida, tensão assumida e intervalos reais, registando cobertura e âmbito elétrico | Implementado e verificado com no1; função específica acrescentada para o total da iluminação do no5 |
 | RF-IA-12 | Adquirir histórico por nó e período através da API, com autenticação X-Chave, paginação e gravação local protegida | Implementado; utilizado nas aquisições dos diferentes nós |
@@ -124,11 +127,11 @@ utilizados posteriormente na avaliação.
 
 | ID | Tema | Critério |
 |---|---|---|
-| RNF-IA-01 | Privacidade | Não versionar dados reais, credenciais ou ambiente virtual |
-| RNF-IA-02 | Integridade | Preservar o ficheiro original e não modificar a entrada da função preparar |
-| RNF-IA-03 | Reprodutibilidade | Registar dependências e comandos de execução |
+| RNF-IA-01 | Privacidade | Manter dados reais, credenciais, ambiente virtual, modelo binário e respetivo SHA-256 fora do Git |
+| RNF-IA-02 | Integridade | Preservar os originais e a entrada da função `preparar`. Impedir a substituição do modelo e verificar a sua integridade antes do carregamento |
+| RNF-IA-03 | Reprodutibilidade | Registar dependências e comandos, preservar a configuração e a ordem dos preditores e verificar as previsões após recuperação |
 | RNF-IA-04 | Manutenção | Separar código, testes, dados e resultados |
-| RNF-IA-05 | Testabilidade | Verificar preparação, previsão, treino e avaliação com testes automáticos e dados fictícios |
+| RNF-IA-05 | Testabilidade | Verificar preparação, previsão, treino, avaliação e persistência com testes automáticos e dados fictícios |
 | RNF-IA-06 | Avaliação | Separar treino, validação e teste por ordem temporal, evitando informação futura |
 | RNF-IA-07 | Robustez | Tratar falhas de rede e respostas inválidas nas aquisições e integrações |
 
@@ -403,11 +406,12 @@ como variável validada do no5.
 
 ### Previsão e avaliação na Fase 2
 
-Os três módulos de `ai/src/previsao/` expõem funções Python e trabalham
-em memória. A Fase 1 fornece entradas verificadas sem alvos futuros
-para a previsão e linhas com alvos já associados para o treino.
-Estes módulos não têm interface de linha de comandos, não adquirem
-dados e não guardam modelos nem enviam previsões à API.
+Os quatro módulos de `ai/src/previsao/` expõem funções Python sem
+interface de linha de comandos. A Fase 1 fornece entradas verificadas
+sem alvos futuros para a previsão e linhas com alvos já associados
+para o treino. O cálculo decorre em memória. Apenas `persistencia.py`
+grava e recupera o Random Forest local. A aquisição e o envio de
+previsões à API ficam fora destes módulos.
 
 #### Referência histórica em `baseline.py`
 
@@ -473,6 +477,40 @@ O corte de avaliação aplica-se na preparação dos alvos fornecidos
 à função. `avaliar_modelos` verifica que um alvo completo foi avaliado
 a partir do fim do intervalo, mas não recebe um argumento de corte.
 
+#### Persistência local em `persistencia.py`
+
+O módulo aceita apenas o Random Forest do ensaio ampliado da sala do
+no1. O formato `smartlight_rf_v1` inclui o estimador ajustado, os
+metadados autorizados, os identificadores dos intervalos de treino e
+o instante real de criação em UTC, distinto do corte histórico.
+Os históricos, as matrizes de treino e os valores dos alvos ficam
+fora dos campos exportados.
+
+- `guardar_rf(treino, *, configuracao_sha256)` recebe o resultado do
+  treino e a assinatura da configuração histórica verificada na Fase 1.
+  Valida o conteúdo, serializa-o em memória com `joblib` e devolve o
+  caminho e o SHA-256 dos bytes gravados.
+- `carregar_rf(sha256_esperado, *, configuracao_sha256)` compara o
+  SHA-256 dos bytes lidos com o valor guardado separadamente na gravação.
+  Só depois chama `joblib.load` sobre esses mesmos bytes. Valida o
+  conteúdo recuperado e devolve um dicionário com o estimador em
+  `modelo` e os metadados da experiência.
+
+O SHA-256 do ficheiro verifica a integridade do artefacto. O argumento
+`configuracao_sha256` identifica a configuração histórica esperada
+para o nó e a divisão. **Carregar exclusivamente artefactos `joblib`
+de origem confiável.** A desserialização pode executar código e a
+verificação de integridade, por si só, não garante a origem.
+
+| Proteção | Verificação implementada |
+|---|---|
+| Caminho e Git | O caminho é fixo e o módulo rejeita redirecionamentos. Antes de gravar, exige que `git ls-files` confirme a ausência no índice e que `git check-ignore` confirme a exclusão. |
+| Recusa de sobrescrita | Recusa um destino existente. O modo exclusivo `xb` impede a substituição mesmo que outro processo crie o ficheiro entretanto. |
+| Contexto e preparação | Confere o identificador e a assinatura da configuração histórica, o contexto elétrico, o fuso, o corte e as regras de preparação do ensaio. |
+| Estimador e preditores | Confere o tipo `RandomForestRegressor`, os parâmetros, as 100 árvores e a ordem dos preditores nos metadados e em `feature_names_in_`. |
+| Separação temporal | Exige 774 intervalos horários UTC distintos do no1/sala, distribuídos pelos 33 dias de 03/11 a 05/12/2026. Rejeita intervalos da semana de teste. |
+| Compatibilidade | Confere as versões das seis dependências de execução descritas na secção 7 e trata `InconsistentVersionWarning` como erro durante a recuperação. |
+
 ## 5. Modelo em V e rastreabilidade
 
 O grupo adotou o Modelo em V. Os requisitos da componente são
@@ -485,7 +523,10 @@ contexto de emissão, construção das entradas, associação dos alvos
 e configuração histórica.
 
 Na Fase 2, os testes com dados sintéticos verificam as regras do
-baseline, a preparação do treino e a comparação dos três métodos.
+baseline, a preparação do treino, a comparação dos três métodos
+e a persistência. Os testes de `persistencia.py` usam uma pasta
+temporária e simulam as respostas do Git. A verificação local das
+168 previsões com o modelo recuperado é uma experiência separada.
 A avaliação retrospetiva com dados reais mede o erro nos intervalos
 elegíveis. A validação física dos sensores continua separada.
 
@@ -498,8 +539,8 @@ elegíveis. A validação física dos sensores continua separada.
 | RF-IA-05 | Execução do script e geração do CSV | Verificação manual |
 | RF-IA-06 | Resumo de qualidade, intervalos, fronteira do alerta, configuração do limite, médias horárias, separação por hora/dia/divisão e tratamento de nulos | Testes aprovados; análise de qualidade e agregação horária implementadas |
 | RF-IA-07 | 31 testes de preparação, 15 de cruzamento inicial, 29 de aquisição histórica e 24 de cruzamento com alvos | Testes aprovados; cruzamentos históricos reais demonstrados no no1 e no3 |
-| RF-IA-08 | Seleção da mesma hora local, preparação comum do treino e previsão para a mesma emissão | Baseline verificado no no3 e três métodos comparados no no1 |
-| RF-IA-09 | MAE com erros conhecidos, pares válidos, interseção dos intervalos e previsões negativas | Validação e teste reservado do no1 concluídos com 24 intervalos comuns em cada dia |
+| RF-IA-08 | `prever_baseline`, preparação comum em `treinar_modelos.py` e comparação por emissão em `produzir_previsoes` | Baseline verificado no no3. Primeiro ensaio do no1 e escolha do candidato após V1 e V2 |
+| RF-IA-09 | `avaliar_modelos` distingue previsões disponíveis, pares válidos, intervalos comuns e previsões negativas | 24 intervalos comuns por dia no primeiro ensaio. MAE do Random Forest no teste final de dezembro registado abaixo |
 | RF-IA-10 | Envio de previsões à API | Integração pendente |
 | RF-IA-11 | 37 testes do módulo energético, incluindo integração, proteção da exportação e âmbito total | Execução real com no1 e verificação do recorte agregado do no5; calibração não comprovada |
 | RF-IA-12 | 22 casos automáticos de aquisição e execução real com 5 734 leituras em seis páginas | Testes aprovados e JSON guardado |
@@ -510,10 +551,11 @@ elegíveis. A validação física dos sensores continua separada.
 | RF-IA-17 | 44 testes de seleção de leituras e 33 de preparação da energia disponível | Testes aprovados; cobertura recalculada após seleção |
 | RF-IA-18 | 29 testes do contexto, 24 das entradas e 29 da associação posterior | Caso integrado do no3 com 24 entradas e 24 alvos disponíveis |
 | RF-IA-19 | 21 testes da configuração histórica e verificações com no1, no2 e no3 | Configurações explicitamente verificadas; sem comprovação de calibração |
-| RNF-IA-02 | Preservação da entrada nas funções preparar e analisar | Testes aprovados |
-| RNF-IA-03 | Configuração fixa do Random Forest, versões e repetibilidade dos ajustes com dados sintéticos | Ambiente comunicado na secção 7 e hiperparâmetros registados na experiência do no1 |
+| RNF-IA-01 | `guardar_rf` limita os campos exportados e verifica a proteção do destino pelo Git | Testes de rejeição de destinos desprotegidos e de exclusão de históricos e alvos |
+| RNF-IA-02 | Preservação da entrada em `preparar` e `analisar`, criação exclusiva em `guardar_rf` e SHA-256 antes de `joblib.load` | Testes aprovados, incluindo recusa de sobrescrita e de ficheiro alterado antes da desserialização |
+| RNF-IA-03 | Repetibilidade do ajuste e validação das versões, configuração e ordem dos preditores em `carregar_rf` | Equivalência das 168 previsões após recuperação. Ambiente na secção 7 |
 | RNF-IA-05 | Testes de funções e integração entre os módulos de previsão com dados sintéticos | Resultados por ficheiro abaixo |
-| RNF-IA-06 | Exclusão de alvos posteriores ao corte de treino e rejeição de alvos futuros nas entradas de previsão | Treino, validação e teste em dias distintos, de acordo com o protocolo da secção 10 |
+| RNF-IA-06 | `preparar_treino` aplica o corte, `produzir_previsoes` rejeita alvos futuros e sobreposições e `persistencia.py` valida os intervalos de treino | Protocolo inicial na secção 10 e teste automático de rejeição de um intervalo da semana reservada de dezembro |
 
 ### Testes automáticos da Fase 1
 
@@ -550,14 +592,20 @@ os casos parametrizados.
 | `test_baseline.py` | 59 | Janela, fontes independentes, referência elegível, mudanças de hora e total diário |
 | `test_treinar_modelos.py` | 87 | Seleção de observações e preditores, cortes, compatibilidade, ajuste e reprodutibilidade |
 | `test_avaliar_modelos.py` | 50 | Previsão conjunta, associação por intervalo, MAE, coberturas, exclusões e negativos |
+| `test_persistencia.py` | 9 | Gravação e recuperação, proteção Git, integridade, compatibilidade e exclusão da semana de teste |
 
-Os 87 testes de treino incluem os 74 anteriores e os 13 novos de
-Random Forest. O subtotal da Fase 2 foi de **196 testes em 4,49 segundos**.
-A suite completa reuniu **769 testes em 8,36 segundos** (573 + 196).
-As contagens históricas abaixo pertencem às respetivas datas e não
-se somam a estes totais.
+Na última execução local comunicada pelo Diego, a Fase 2 totalizou
+**205 testes aprovados** (59 + 87 + 50 + 9). Com os 573 da Fase 1,
+a suite completa totalizou **778 testes aprovados**. Os **12 subtestes
+aprovados** integram dois dos nove testes de persistência. Três cobrem
+respostas do Git e nove cobrem alterações de metadados. Contam-se
+separadamente, sem aumentar o total da suite.
 
-Estes resultados foram comunicados durante o desenvolvimento.
+Antes da persistência, os 87 testes de treino já incluíam os 74
+anteriores e os 13 acrescentados para Random Forest. Nessa etapa,
+a Fase 2 reuniu 196 testes em 4,49 segundos e a suite completa
+769 testes em 8,36 segundos. As contagens de cada etapa são históricas.
+
 Não houve nova execução na atualização documental. O
 [README](../README.md#comandos-de-teste) contém os comandos por módulo
 e por conjunto de testes. Para a suite completa com rastreio abreviado,
@@ -615,7 +663,7 @@ não foi calculado consumo energético.
 O cálculo energético posterior do no1 está documentado
 na verificação de 08/11/2026.
 
-### Validação manual do histórico do no3 em 01/11/2026:
+### Validação manual do histórico do no3 em 01/11/2026
 
 - 33 190 leituras importadas e preparadas.
 - Início UTC: 2026-10-24T14:48:44+00:00.
@@ -632,7 +680,8 @@ na verificação de 08/11/2026.
 
 Os 142 resumos representam horas com alguma leitura.
 Não representam 142 horas completas nem cobertura contínua.
-Validação manual da meteorologia e do cruzamento em 01/11/2026:
+
+### Validação manual da meteorologia e do cruzamento em 01/11/2026
 
 - JSON meteorológico em GMT, com desvio UTC de zero segundos.
 - 168 horas entre 2026-10-24T00:00:00+00:00
@@ -655,6 +704,7 @@ Nas duas horas seguintes, foram registadas 180 leituras por hora, com intervalos
 Por este motivo, uma contagem inferior à mediana de 238 leituras por hora, por si só, é insuficiente para classificar uma hora como incompleta.
 
 Os resumos horários foram mantidos. A causa da alteração da frequência de recolha continua por confirmar.
+
 ### Verificação energética em 08/11/2026
 
 Foi processado o histórico da sala do no1 de 02/11/2026.
@@ -1000,9 +1050,11 @@ Não foi autorizada a mistura com os históricos residenciais.
 
 ### Resultados experimentais da Fase 2
 
-Os resultados comunicados até 15/12/2026 abrangem o efeito de ampliar
-o histórico do baseline no no3 e a validação conjunta dos três métodos
-no no1. A comparação no no1 inclui agora também o teste reservado.
+Até 15/12/2026, o Diego comunicou os resultados do baseline com dois
+históricos do no3 e da validação conjunta dos três métodos no no1.
+O teste do dia-alvo 07/11/2026 concluiu o primeiro ensaio técnico,
+registado em 16/12/2026. A [avaliação temporal ampliada](#ensaio-temporal-ampliado-do-no1)
+tem um ajuste e um período de teste próprios.
 
 #### Baseline do no3 com dois históricos
 
@@ -1041,7 +1093,7 @@ e 114 pares válidos com o baseline. A emissão de 07/11/2026 para
 08/11/2026 foi rejeitada porque a configuração histórica confirmada
 não abrangia todo o período necessário.
 
-#### Treino e separação temporal no no1
+#### Primeiro ensaio técnico do no1 — treino e separação temporal
 
 A experiência técnica usou a corrente medida na sala com tensão
 assumida de 3,3 V, sem meteorologia.
@@ -1075,7 +1127,8 @@ observadas descrevem este ajuste e não demonstram causalidade.
 #### Validação conjunta do no1 em 05/11/2026
 
 Os 24 intervalos tinham alvos válidos e previsões dos três métodos.
-A cobertura individual e a cobertura comum foram de 100%, sem exclusões.
+As coberturas das previsões, da avaliação e da comparação comum
+foram de 100%, sem exclusões.
 Por isso, o MAE individual e o comum coincidiram para cada método.
 
 | Método | MAE individual (mWh) | MAE comum (mWh) | Previsões negativas |
@@ -1118,7 +1171,8 @@ dos alvos.
 | Regressão Linear | 24 | 0,61298583 | 4 | -0,13859212 |
 | Random Forest Regressor | 24 | 0,51841690 | 0 | 0,01836784 |
 
-A cobertura individual e a cobertura comum foram de 100%, sem exclusões.
+As coberturas das previsões, da avaliação e da comparação comum
+foram de 100%, sem exclusões.
 As quatro previsões negativas da Regressão Linear foram preservadas
 e incluídas no cálculo do MAE, sem truncamento.
 
@@ -1135,10 +1189,77 @@ apresentou o menor MAE na validação e o Random Forest apresentou o menor
 MAE no teste. Os resultados não permitem atribuir as diferenças ao dia
 da semana.
 
-Com uma única emissão de teste, não há evidência suficiente para concluir
-que um método é superior em geral ou adequado à utilização operacional.
+Uma única emissão de teste neste primeiro ensaio foi insuficiente para
+concluir que um método é superior em geral ou adequado à utilização operacional.
 O dia 07/11/2026 já foi observado e não poderá voltar a ser apresentado
 como teste inédito numa experiência posterior.
+
+### Ensaio temporal ampliado do no1
+
+#### Ampliação dos históricos
+
+O primeiro inventário da sala do no1 abrangia 02 a 08/11/2026.
+A ampliação permitiu avaliar várias emissões e separar os dias de
+validação da semana reservada de dezembro. Para cada emissão contam
+apenas as leituras disponíveis até ao respetivo corte. O histórico
+elegível para os preditores e o conjunto de alvos usados no ajuste
+têm limites temporais distintos.
+
+#### Validações temporais V1 e V2
+
+| Etapa | Papel na experiência |
+|---|---|
+| Validação temporal V1 | Primeira validação com o histórico ampliado, distinta da validação de 05/11 do primeiro ensaio |
+| Validação temporal V2 | Segunda validação temporal, anterior à escolha do candidato e à avaliação da semana reservada |
+
+Ficam por registar, separadamente para V1 e V2, os períodos de treino
+e validação, as coberturas e o MAE por método.
+
+#### Escolha do candidato antes do teste
+
+Após as duas validações, o Random Forest Regressor foi selecionado
+como candidato experimental para a sala do no1. A decisão antecedeu
+a avaliação da semana de 07 a 13/12/2026.
+
+#### Ajuste final com 774 observações
+
+O ajuste do Random Forest usou **774 observações** de 33 dias-alvo,
+de 03/11 a 05/12/2026, com corte em **06/12/2026 às 19h55 UTC**.
+Os intervalos da semana de teste ficaram fora do treino. A configuração
+seguinte corresponde ao perfil exigido por `persistencia.py`.
+
+| Elemento | Configuração do ajuste final |
+|---|---|
+| Instalação | no1, sala, `Europe/Lisbon`, configuração `no1_sala_bh1750_ld2410c_ina219_v1` confirmada retrospetivamente |
+| Energia | Corrente medida com tensão assumida de 3,3 V e limite de 30 segundos entre leituras |
+| Preparação | `entradas_v1`, emissão às 20h locais, margem de cinco minutos e janela de sete dias. Apenas horas completas, sem imputação nem meteorologia |
+| Preditores, por ordem | `hora_local`, `energia_media_mesma_hora_mWh` |
+| Alvo | `alvo_energia_mWh`, em mWh |
+| Estimador | `RandomForestRegressor` com os mesmos cinco hiperparâmetros fixos do primeiro ensaio |
+
+#### Teste reservado de 07 a 13/12/2026
+
+O Diego comunicou um **MAE preditivo de 2,28570113 mWh** para o
+Random Forest no teste final. O cálculo compara as previsões com
+os alvos energéticos válidos. Desde a conclusão deste teste, os sete
+dias constituem um período já observado.
+
+#### Persistência e recuperação do Random Forest
+
+O ajuste final foi guardado localmente em
+`ai/models/no1_sala_rf_corte_20261206T195500Z_v1.joblib` e recuperado
+com as verificações de integridade e compatibilidade da secção 4.
+O corte de treino identifica o ajuste guardado, independentemente
+da data em que o ficheiro foi criado.
+
+#### Equivalência das 168 previsões
+
+Na verificação local comunicada pelo Diego, as **168 previsões**
+do modelo recuperado coincidiram com as do modelo em memória para
+as mesmas entradas. A diferença absoluta máxima foi de **0,0 mWh**.
+Este valor mede a equivalência após a recuperação. Os alvos observados
+intervêm apenas na avaliação preditiva, pelo que a equivalência, por
+si só, não determina quantos pares entraram no MAE.
 
 ## 6. Decisões técnicas
 
@@ -1243,18 +1364,36 @@ tem um MAE individual sobre os seus pares válidos. A comparação
 principal usa a interseção dos intervalos válidos dos três métodos.
 Sem pares no conjunto em causa, o respetivo MAE fica a `None`.
 
-As três medidas de cobertura usam como denominador o número total
-de intervalos do dia alvo.
+As três medidas de cobertura usam como denominador o total de intervalos
+previstos no calendário do período analisado.
 
-- A cobertura das previsões conta as previsões disponíveis por método.
-- A cobertura da avaliação conta os pares válidos de previsão e alvo
-  por método.
-- A cobertura comum conta os intervalos com pares válidos nos três métodos.
+| Medida | Campo devolvido | Numerador |
+|---|---|---|
+| Cobertura das previsões | `cobertura_previsoes` | Previsões disponíveis do método, mesmo sem alvo válido |
+| Cobertura da avaliação | `cobertura_avaliacao` | Pares válidos de previsão e alvo do método |
+| Cobertura comum | `cobertura_comum` | Intervalos com pares válidos nos três métodos |
+
+Uma previsão disponível sem alvo completo conta para a primeira medida
+e fica fora do MAE. É possível prever todas as horas e avaliar apenas
+parte delas.
 
 A cobertura energética do histórico mede tempo integrado e é calculada
 separadamente. Na avaliação experimental, as previsões negativas finitas
 mantêm o seu valor no cálculo do erro quando o alvo é válido. Registam-se
 o mínimo previsto, os negativos e os motivos das exclusões.
+
+### Seleção experimental e recuperação do modelo
+
+A escolha do candidato precede o teste reservado. As horas do teste
+ficam fora do ajuste final. Uma vez observados os resultados, qualquer
+alteração aos preditores ou ao modelo exige um período inédito para
+uma avaliação independente.
+
+A persistência está limitada ao ajuste experimental identificado na
+secção 5. Para verificar a recuperação, comparam-se as previsões do
+estimador em memória e do estimador recuperado para as mesmas entradas.
+Esta comparação é independente da associação de alvos necessária
+para calcular o MAE preditivo.
 
 ### Configuração do no3 confirmada em 11/11/2026
 
@@ -1316,11 +1455,16 @@ A potência assumida continua sem calibração específica no no3.
 | NumPy | 2.5.4 |
 | pandas | 3.1.0 |
 | scikit-learn | 1.9.1 |
+| SciPy | 1.18.1 |
+| joblib | 1.6.0 |
 | pytest | 9.1.1 |
 
 O resultado de `treinar_random_forest` regista as versões de Python,
-NumPy, pandas e scikit-learn. A versão de pytest identifica o ambiente
-de testes. Estas versões descrevem a experiência comunicada.
+NumPy, pandas e scikit-learn. O formato de persistência acrescenta
+as versões de SciPy e joblib, ambas especificadas em `ai/requirements.txt`.
+A recuperação exige igualdade das seis versões com as do ambiente
+local. Uma atualização de qualquer uma delas pode impedir o carregamento.
+A versão de pytest identifica apenas o ambiente de testes.
 
 ### Responsabilidades e integração
 
@@ -1330,11 +1474,12 @@ de testes. Estas versões descrevem a experiência comunicada.
 | Ricardo — base de dados | Estrutura e unidades dos dados energéticos e das previsões |
 | Grupo — hardware | Medições ou estimativas calibradas de consumo e registo das mudanças de sensores |
 | Francisco — dashboard | Horizonte das previsões e dados necessários para apresentação |
-| Diego — IA | Preparação, baseline, treino, avaliação temporal, testes e formato proposto dos resultados |
+| Diego — IA | Preparação, baseline, treino, avaliação temporal, persistência experimental, testes e formato proposto dos resultados |
 
 A aquisição do histórico pela IA já utiliza a API, sem ligação direta
-ao MySQL. As previsões experimentais ficam em memória. O envio à API
-e a apresentação no dashboard continuam pendentes (RF-IA-10).
+ao MySQL. A persistência local conserva o modelo ajustado. O envio
+de previsões à API (RF-IA-10) e a apresentação no dashboard
+continuam pendentes.
 
 O endpoint de envio das previsões, a autenticação e o formato
 do JSON ainda serão acordados com os responsáveis.
@@ -1400,16 +1545,21 @@ A referência de 17,9 mW do no3 permanece igualmente assumida.
 | Mudanças de sensores | Registar datas e distinguir os períodos de recolha |
 | Diferenças de fusos horários | Uniformizar instantes em UTC |
 | Uso de informação futura no treino ou avaliação | Respeitar os cortes históricos, produzir previsões antes da associação dos alvos e manter o teste reservado separado da validação |
+| Reutilização de períodos já observados | Reservar novos dias de teste para experiências posteriores |
+| Artefacto de origem desconhecida ou incompatível | Usar apenas ficheiros de origem confiável, verificar a integridade antes do carregamento e validar versões, contexto e preditores |
 | Contrato de envio das previsões por acordar | Definir a interface da API com os responsáveis pela integração |
 
 ### Limitações do estado atual
 
-- No no1, as 18 observações de treino, um único dia de validação e um
-  único dia de teste limitam as conclusões sobre outros dias, instalações
-  e configurações.
-  A experiência não avaliou o contributo da meteorologia.
-- Os modelos ajustados permanecem em memória. A persistência e a
-  geração operacional de previsões continuam pendentes.
+- O primeiro ensaio do no1 usou 18 observações de treino, um dia de
+  validação e um dia de teste. A ampliação manteve o âmbito da sala
+  do no1. A generalização para outras instalações continua por avaliar.
+- O ajuste guardado não usa meteorologia nem presença histórica como
+  preditores. A equivalência das previsões após recuperação não demonstra
+  adequação operacional.
+- A aprovação operacional, o treino automático, a geração operacional
+  de previsões, a publicação na API e a integração com o dashboard
+  continuam pendentes.
 - Alvos completos não garantem entradas históricas suficientes.
 - Uma potência assumida não equivale a uma potência calibrada.
 - A confirmação retrospetiva de hardware é informação de controlo,
@@ -1483,6 +1633,11 @@ e revistas antes do commit.
 Dados reais, caches e credenciais não devem entrar nos commits.
 Os resultados dos testes devem acompanhar as alterações de código.
 
+O artefacto `.joblib` do ensaio ampliado permanece em `ai/models/`,
+num destino ignorado e fora do índice Git. Guardar o SHA-256 devolvido
+na gravação num registo local separado e de confiança. Tanto o binário
+como o valor concreto do SHA-256 ficam fora da documentação publicada.
+
 Os ficheiros locais de configuração histórica utilizados nas verificações
 identificam o nó, a divisão ou âmbito, o período confirmado,
 os sensores e as referências energéticas.
@@ -1532,8 +1687,8 @@ nem autoriza automaticamente a utilização de todos os históricos no treino.
 
 ### Protocolo do teste reservado
 
-O teste do no1 para a emissão de 06/11/2026 e o dia-alvo 07/11/2026
-foi **concluído** de acordo com o protocolo aprovado abaixo. A secção 5
+O teste do primeiro ensaio do no1, com emissão em 06/11/2026 e dia-alvo
+07/11/2026, foi **concluído** segundo o protocolo abaixo. A secção 5
 regista os [resultados experimentais](#resultados-experimentais-da-fase-2).
 
 1. Manter as mesmas 18 observações de treino, os preditores na ordem
@@ -1549,16 +1704,20 @@ regista os [resultados experimentais](#resultados-experimentais-da-fase-2).
    também o MAE e a cobertura individuais, a cobertura comum, as exclusões
    com os respetivos motivos e as previsões negativas sem truncamento.
 
+O [ensaio temporal ampliado](#ensaio-temporal-ampliado-do-no1) teve um
+ajuste próprio com 774 observações. Tanto o dia 07/11/2026 como a semana
+de 07 a 13/12/2026 já foram observados e não podem voltar a ser usados
+como testes inéditos.
+
 ### Trabalho posterior da Fase 2
 
-1. Ampliar os históricos e preparar uma avaliação temporal com várias
-   emissões e novos dias de teste para avaliar a generalização, respeitando
-   a configuração e o âmbito elétrico de cada instalação.
+1. Avaliar a generalização com novos períodos de teste e outras
+   instalações, respeitando a configuração e o âmbito elétrico de cada nó.
 2. Numa experiência posterior, estudar a presença histórica como a duração
    do sinal ativo dividida pelo tempo efetivamente observado e elegível.
    A proporção de leituras com presença da agregação inicial não mede
    essa duração.
-3. Implementar a persistência dos modelos e a geração operacional de
-   previsões. Definir a política de não negatividade para essa utilização.
+3. Definir os critérios de aprovação e a política de não negatividade.
+   Preparar a geração operacional de previsões e o treino automático.
 4. Acordar o contrato de integração, enviar as previsões à API (RF-IA-10)
    e disponibilizá-las no dashboard.
