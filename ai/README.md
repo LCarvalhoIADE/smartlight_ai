@@ -16,14 +16,23 @@ entre treino, validação e teste.
 
 ## Estado atual
 
-Em 16/12/2026, os três métodos estão implementados e o primeiro ensaio
-técnico está concluído. A **Fase 2** prossegue com a preparação de uma
-avaliação temporal com várias emissões.
+Em 17/12/2026, a **Fase 2 está em desenvolvimento**. Após as validações
+temporais V1 e V2, o **Random Forest Regressor** foi selecionado como
+candidato experimental para a sala do no1. O ajuste final usou 774
+observações. No [ensaio temporal ampliado](docs/engenharia_software.md#ensaio-temporal-ampliado-do-no1),
+o Random Forest obteve um **MAE de 2,28570113 mWh** no teste reservado
+de **07 a 13/12/2026**.
+
+O modelo está guardado localmente em `ai/models/`. A diferença máxima
+entre as 168 previsões antes e depois da recuperação foi de **0,0 mWh**.
+Esta comparação verifica a persistência. O MAE mede o erro face aos
+alvos observados.
 
 ### Conclusão do primeiro ensaio técnico
 
-A avaliação retrospetiva inicial da sala do no1 usou corrente medida
-com tensão assumida de 3,3 V. O [teste reservado](docs/engenharia_software.md#protocolo-do-teste-reservado)
+O primeiro ensaio técnico, concluído em 16/12/2026, usou a corrente
+medida na sala do no1 com tensão assumida de 3,3 V.
+O [teste reservado](docs/engenharia_software.md#protocolo-do-teste-reservado)
 correspondeu à emissão de 06/11/2026 às 20h UTC para o dia-alvo
 07/11/2026. Os três métodos foram avaliados nos mesmos 24 intervalos,
 com cobertura de 100% e sem exclusões.
@@ -35,9 +44,8 @@ com cobertura de 100% e sem exclusões.
 | Random Forest Regressor | 0,51841690 |
 
 O baseline apresentou o menor MAE na validação e o Random Forest
-apresentou o menor MAE neste teste. A dimensão reduzida da experiência
-ainda não permite tirar conclusões sobre a generalização nem selecionar
-um modelo definitivo.
+apresentou o menor MAE neste teste. A comparação de dois dias foi
+insuficiente para concluir que um dos métodos se generaliza melhor.
 
 Os [resultados experimentais da Fase 2](docs/engenharia_software.md#resultados-experimentais-da-fase-2)
 detalham a cobertura do no3 e a comparação dos métodos no no1.
@@ -88,13 +96,14 @@ Na pasta `ai/`, o código e os testes de previsão estão separados dos
 módulos de aquisição e preparação de dados.
 
 - `data/raw/` e `data/processed/` guardam os dados originais e preparados localmente.
-- `src/` contém os módulos Python, incluindo `src/previsao/` para o baseline, o treino e a avaliação.
-- `tests/` contém os testes automáticos com dados fictícios, incluindo os três módulos de teste em `tests/test_previsao/`.
+- `src/` contém os módulos Python. Em `src/previsao/` ficam o baseline, o treino, a avaliação e a persistência.
+- `tests/` contém os testes automáticos com dados fictícios. Os quatro ficheiros da Fase 2 estão em `tests/test_previsao/`.
+- `models/` contém o artefacto local do Random Forest e está fora do Git.
 - `outputs/` destina-se a resultados, métricas e gráficos.
 - `requirements.txt` identifica as dependências do ambiente.
 
-Os dados reais, credenciais e o ambiente virtual não devem
-ser publicados no Git.
+Manter os dados reais, as credenciais, o ambiente virtual, o artefacto
+binário e o respetivo SHA-256 fora do Git.
 
 ## Executar
 
@@ -307,8 +316,8 @@ A seleção não transforma uma estimativa numa medição física.
 
 ### Utilizar os módulos de previsão
 
-Os três módulos de `ai.src.previsao` expõem funções Python que trabalham
-em memória. Não têm interface de linha de comandos.
+Os quatro módulos de `ai.src.previsao` expõem funções Python, sem
+interface de linha de comandos.
 
 - **`baseline.py`** — `prever_baseline(entradas, *entradas_adicionais)`
   usa entradas verificadas da Fase 1, sem alvos futuros. Seleciona a
@@ -322,6 +331,17 @@ em memória. Não têm interface de linha de comandos.
   treino. Calcula também o baseline. Só depois de obter os alvos se chama
   `avaliar_modelos(resultado, alvos)` para comparar o MAE de cada método
   nos seus pares válidos e nos intervalos comuns aos três.
+- **`persistencia.py`** — `guardar_rf(treino, *, configuracao_sha256)`
+  grava o ajuste experimental do no1 sem substituir ficheiros e devolve
+  o caminho e o SHA-256 do artefacto. `carregar_rf(sha256_esperado, *, configuracao_sha256)`
+  verifica a integridade antes do carregamento e devolve o dicionário
+  validado com o modelo e os metadados.
+
+**Carregar apenas artefactos `joblib` de origem confiável.** Conservar
+o SHA-256 da gravação separadamente. A persistência usa `joblib==1.6.0`,
+já incluído em `ai/requirements.txt`. A recuperação exige a configuração
+histórica correspondente e as versões exatas de Python, NumPy, pandas,
+scikit-learn, SciPy e joblib registadas no artefacto.
 
 ## Entrada e saída
 
@@ -449,7 +469,8 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 ## Limitações atuais
 
 - O treino inicial usou apenas 18 observações da sala do no1. As previsões negativas da Regressão Linear entraram no cálculo do MAE sem truncamento, tanto na validação como no teste.
-- Os modelos ajustados permanecem em memória. A geração operacional de previsões e a integração com a API e o dashboard continuam pendentes.
+- A seleção experimental aplica-se à sala do no1. A generalização para outras instalações continua por avaliar e a aprovação operacional está pendente.
+- A semana de 07 a 13/12/2026 já foi observada e não pode servir como teste inédito de novas experiências.
 - A amostra JSON de 50 leituras do no3 destina-se a validar o processamento.
 - No histórico digital do no3, luz_pct é nulo.
 - Os valores nulos são preservados, ficando vazios no CSV.
@@ -496,9 +517,9 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 O projeto segue o Modelo em V. A [Engenharia de Software](docs/engenharia_software.md)
 relaciona os requisitos com os testes e as verificações manuais.
 
-Os resultados locais comunicados totalizam **769 testes aprovados em
-8,36 segundos**. Aos 573 da Fase 1 somam-se 196 da Fase 2, executados
-em 4,49 segundos. A atualização documental não repetiu os testes.
+A última execução local comunicada pelo Diego teve **778 testes aprovados**
+(573 da Fase 1 e 205 da Fase 2) e **12 subtestes aprovados**. Os subtestes
+estão incluídos nos casos de persistência e não se somam ao total.
 
 ### Comandos de teste
 
@@ -507,6 +528,7 @@ em 4,49 segundos. A atualização documental não repetiu os testes.
 python -m pytest ai/tests/test_previsao/test_baseline.py -q
 python -m pytest ai/tests/test_previsao/test_treinar_modelos.py -q
 python -m pytest ai/tests/test_previsao/test_avaliar_modelos.py -q
+python -m pytest ai/tests/test_previsao/test_persistencia.py -q
 
 # Fase 2
 python -m pytest ai/tests/test_previsao -q
@@ -515,13 +537,17 @@ python -m pytest ai/tests/test_previsao -q
 python -m pytest ai/tests -q
 ```
 
-### Fase 2 — Previsão e avaliação
+### Fase 2 — Previsão, avaliação e persistência
 
 | Módulo | Testes | Regras verificadas |
 |---|---:|---|
 | Baseline | 59 | Referência histórica, cobertura e dias de 23, 24 ou 25 horas |
 | Treino | 87 (74 anteriores + 13 novos) | Cortes, preditores e ajuste da Regressão Linear e do Random Forest |
 | Avaliação | 50 | Previsão sem alvos futuros, MAE individual e comum, exclusões e valores negativos |
+| Persistência | 9 | Gravação protegida, integridade, compatibilidade e equivalência após recuperação |
+
+Antes da persistência, a Fase 2 tinha 196 testes aprovados em 4,49 segundos
+e a suite completa tinha 769 em 8,36 segundos.
 
 ### Fase 1 — Verificações e contagens históricas
 
@@ -605,10 +631,10 @@ e respostas com mais páginas.
 
 ## Próximas etapas
 
-1. Ampliar os históricos por instalação e preparar a avaliação temporal
-   com várias emissões, reservando novos dias de teste.
+1. Avaliar a generalização com novos períodos de teste e outras
+   instalações, respeitando a configuração de cada nó.
 2. Numa experiência posterior, estudar a presença histórica pela duração
    do sinal ativo dividida pelo tempo efetivamente observado e elegível.
-3. Implementar a persistência dos modelos e a geração operacional de
-   previsões. Definir uma política de não negatividade.
+3. Definir critérios de aprovação e uma política de não negatividade.
+   Preparar a geração operacional de previsões e o treino automático.
 4. Acordar o contrato e integrar as previsões com a API e o dashboard.
