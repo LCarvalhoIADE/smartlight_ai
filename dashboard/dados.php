@@ -13,9 +13,28 @@ header('Cache-Control: no-store');
 
 $o = $_GET['o'] ?? 'estado';
 
-if (!empty($cfg['exemplo'])) {
+// Clientes só veem a sua casa; administradores (casas = null) veem todas
+$permitidas = casas_permitidas();
+function filtrar(array $resposta, ?array $permitidas): array
+{
+    if ($permitidas === null) return $resposta;
+    foreach (['leituras', 'nos'] as $k) {
+        if (isset($resposta[$k]) && is_array($resposta[$k])) {
+            $resposta[$k] = array_values(array_filter($resposta[$k], fn($x) => in_array($x['no_id'] ?? '', $permitidas, true)));
+        }
+    }
+    return $resposta;
+}
+if ($o === 'historico' && $permitidas !== null && !in_array($_GET['no_id'] ?? '', $permitidas, true)) {
+    http_response_code(403);
+    echo json_encode(['erro' => 'sem acesso a esta casa']);
+    exit;
+}
+
+// Dados de exemplo: ligados no config.php ou pelo botão «Modo demonstração» (modo.php)
+if (!empty($cfg['exemplo']) || !empty($_SESSION['demo'])) {
     require __DIR__ . '/exemplo.php';
-    echo json_encode(exemplo($o, $cfg));
+    echo json_encode(filtrar(exemplo($o, $cfg), $permitidas));
     exit;
 }
 
@@ -45,7 +64,7 @@ function pedir(string $url, string $chave): array
 }
 
 if ($o === 'nos') {
-    echo json_encode(pedir("$base/nos.php", $cfg['chave']));
+    echo json_encode(filtrar(pedir("$base/nos.php", $cfg['chave']), $permitidas));
     exit;
 }
 
@@ -63,4 +82,4 @@ if ($o === 'historico') {
 
 // Por omissão: estado atual
 $leituras = pedir("$base/ultimas.php?por_divisao=1", $cfg['chave']);
-echo json_encode(['agora' => time(), 'offline_s' => $cfg['offline_s'], 'leituras' => $leituras]);
+echo json_encode(filtrar(['agora' => time(), 'offline_s' => $cfg['offline_s'], 'leituras' => $leituras], $permitidas));

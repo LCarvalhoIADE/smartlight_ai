@@ -19,6 +19,7 @@ let casas = {};         // no_id -> { pais, fuso }
 let pacote = null;      // última resposta do estado
 let escolhida = null;   // { no, div }
 let grafico = null;
+let filtro = 'todos';    // país mostrado: 'todos', 'PT' ou 'CH'
 
 const $ = (id) => document.getElementById(id);
 
@@ -99,6 +100,7 @@ function lugar(no, div, i, total) {
 // RF40: lista das casas sem comunicação há mais de offline_s segundos
 function listaSemComunicacao(porCasa) {
   const caixa = el('div', 'lista-sem');
+  caixa.setAttribute('role', 'status');
   const semCom = [];
 
   for (const [no, divs] of Object.entries(porCasa)) {
@@ -162,11 +164,6 @@ function desenharCasa(no, divs, cor) {
 
   const casa = el('article', 'casa' + (comunica ? '' : ' sem-comunicacao'));
   casa.style.setProperty('--cor-casa', cor);
-  const cab = el('div', 'casa-cab');
-  cab.append(el('h3', '', nomeCasa(no)));
-  cab.append(el('span', 'comunica ' + (comunica ? 'ok' : 'sem'),
-    comunica ? 'A comunicar' : `Sem comunicação há ${haQuanto(atraso)}`));
-  casa.append(cab);
 
   // Desenho: telhado, chaminé e paredes
   const d = svg('svg', { viewBox: '0 0 400 300', class: 'desenho', role: 'group', 'aria-label': nomeCasa(no) });
@@ -196,13 +193,13 @@ function desenharCasa(no, divs, cor) {
       'fill-opacity': parada ? 1 : led / 100, stroke: cor, 'stroke-width': escolha ? 7 : 3
     }));
 
-    const nome = svg('text', { x: x + 10, y: y + 26, class: 'sala-nome' });
-    nome.textContent = nomeDiv(div);
-    g.append(nome);
-    if (pres) g.append(svg('circle', { cx: x + w - 16, cy: y + 20, r: 7, class: 'pessoa' }));   // ponto = alguém na divisão
+    const nomeSala = svg('text', { x: x + 12, y: y + 30, class: 'sala-nome' });
+    nomeSala.textContent = nomeDiv(div);
+    g.append(nomeSala);
+    if (pres) g.append(svg('circle', { cx: x + w - 18, cy: y + h / 2, r: 8, class: 'pessoa' }));   // ponto = alguém na divisão
 
-    const info = svg('text', { x: x + 10, y: y + h - 12, class: 'sala-info' });
-    info.textContent = parada ? `sem leituras há ${haQuanto(pacote.agora - l.ts)}` : `LED ${led} %`;
+    const info = svg('text', { x: x + 12, y: y + h - 14, class: 'sala-info' });
+    info.textContent = parada ? 'sem leituras' : `LED ${led} %`;
     g.append(info);
 
     g.addEventListener('click', () => escolher(no, div));
@@ -210,7 +207,56 @@ function desenharCasa(no, divs, cor) {
     d.append(g);
   });
   casa.append(d);
+
+  // Rodapé do cartão: nome, número de divisões e estado da comunicação
+  const n = nomes.length;
+  const pe = el('div', 'casa-pe');
+  const nome = el('div');
+  nome.append(el('h3', '', nomeCasa(no)), el('p', 'casa-divs', `${n} ${n === 1 ? 'divisão' : 'divisões'}`));
+  pe.append(nome, el('span', 'comunica ' + (comunica ? 'ok' : 'sem'),
+    comunica ? 'A comunicar' : `Sem comunicação há ${haQuanto(atraso)}`));
+  casa.append(pe);
   return casa;
+}
+
+// ---------- resumo no topo: três cartões ----------
+function desenharResumo(porCasa) {
+  const ids = Object.keys(porCasa);
+  let aComunicar = 0, divTotal = 0, divAcesas = 0;
+  const paises = new Set();
+  for (const no of ids) {
+    const divs = Object.values(porCasa[no]);
+    const ultima = Math.max(...divs.map((l) => l.ts));
+    if (pacote.agora - ultima <= pacote.offline_s) aComunicar++;
+    for (const l of divs) {
+      divTotal++;
+      if (pacote.agora - l.ts <= pacote.offline_s && (Number(l.led_pct) || 0) > 0) divAcesas++;
+    }
+    paises.add((casas[no] || {}).pais || '?');
+  }
+  const semCom = ids.length - aComunicar;
+  $('kpi-casas').innerHTML = `${aComunicar}<small> / ${ids.length}</small>`;
+  $('kpi-casas-sub').textContent = semCom ? `${semCom} sem comunicação` : 'Todas a enviar leituras';
+  $('kpi-luz').innerHTML = `${divAcesas}<small> / ${divTotal}</small>`;
+  $('kpi-luz-sub').textContent = 'Nas casas que estão a comunicar';
+  $('kpi-locais').textContent = paises.size;
+  $('kpi-locais-sub').textContent = [...paises].map((p) => PAISES[p] || p).join(' e ');
+}
+
+// ---------- filtro por país: Todos, Portugal, Suíça ----------
+function desenharFiltro(porCasa) {
+  const paises = [...new Set(Object.keys(porCasa).map((no) => (casas[no] || {}).pais || '?'))]
+    .sort((a, b) => (PAISES[a] || a).localeCompare(PAISES[b] || b, 'pt'));
+  const caixa = $('filtro');
+  caixa.replaceChildren();
+  if (paises.length < 2) return;            // com um só país (ex.: um cliente), o filtro não faz falta
+  for (const p of ['todos', ...paises]) {
+    const b = el('button', 'filtro-botao', p === 'todos' ? 'Todas' : (PAISES[p] || p));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(filtro === p));
+    b.addEventListener('click', () => { filtro = p; desenharCasas(); });
+    caixa.append(b);
+  }
 }
 
 // Agrupa as casas por país; cada país tem o seu cabeçalho com a hora local
@@ -218,7 +264,9 @@ function desenharCasas() {
   const caixa = $('casas');
   caixa.replaceChildren();
   const porCasa = agrupar(pacote.leituras, pacote.agora);
-  caixa.append(listaSemComunicacao(porCasa));
+  $('aviso-sem').replaceChildren(listaSemComunicacao(porCasa));
+  desenharResumo(porCasa);
+  desenharFiltro(porCasa);
   const ids = Object.keys(porCasa).sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
 
   const porPais = {};
@@ -228,6 +276,7 @@ function desenharCasas() {
   });
 
   for (const [pais, lista] of Object.entries(porPais)) {
+    if (filtro !== 'todos' && filtro !== pais) continue;
     const grupo = el('section', 'pais');
     const cab = el('div', 'pais-cab');
     const titulo = el('h2');
@@ -358,8 +407,8 @@ async function escolher(no, div) {
     $('det-consumo').innerHTML = '';
     $('det-consumo').append(el('strong', '', `${c.mWh.toFixed(1)} mWh`),
       el('span', '', c.mWh100 > 0
-        ? ` hoje. No tempo em que a luz esteve acesa, a 100 % seriam ${c.mWh100.toFixed(1)} mWh: poupança de ${c.poupanca.toFixed(1)} mWh (${pct} %).`
-        : ' hoje. A luz ainda não acendeu hoje, por isso não há poupança a calcular.'));
+        ? `Consumidos hoje. No tempo em que a luz esteve acesa, a 100 % seriam ${c.mWh100.toFixed(1)} mWh: poupança de ${c.poupanca.toFixed(1)} mWh (${pct} %).`
+        : 'Consumidos hoje. A luz ainda não acendeu, por isso não há poupança a calcular.'));
   } catch (e) {
     $('det-consumo').textContent = 'Não foi possível obter o histórico.';
   }
@@ -381,6 +430,8 @@ async function atualizar() {
 }
 
 async function iniciar() {
+  const hoje = new Date().toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('data-hoje').textContent = hoje.charAt(0).toUpperCase() + hoje.slice(1);
   try {
     const r = await pedir({ o: 'nos' });
     for (const n of r.nos || []) casas[n.no_id] = { pais: n.pais, fuso: n.fuso, descricao: n.descricao };
