@@ -1,5 +1,8 @@
 """
-Geração local de previsões horárias com o Random Forest do no1/sala.
+Geração local de previsões horárias com o Random Forest de uma divisão.
+
+Indica --no, --divisao e --versao em conjunto para selecionar uma
+revisão. Sem estes argumentos utiliza-se o modelo original do no1/sala/v1.
 
 Reutiliza a preparação de entradas, a persistência do modelo
 e as validações temporais e energéticas existentes.
@@ -27,14 +30,8 @@ from ai.src.verificar_configuracao_historica import (
 # 1. Preparação dos históricos locais
 # ============================================================
 
-def _historico(historicos, corte):
-    """
-    Reúne históricos consecutivos em memória.
-
-    Preserva as leituras necessárias nas fronteiras entre
-    ficheiros e mantém as lacunas reais de aquisição.
-    """
-
+def _blocos(historicos):
+    """Aceita um histórico ou uma sequência não vazia de históricos."""
     if isinstance(historicos, dict):
         historicos = [historicos]
 
@@ -44,7 +41,24 @@ def _historico(historicos, corte):
         )
 
     for bloco in historicos:
-        validar_historico(bloco, "no1")
+        if not isinstance(bloco, dict) or not isinstance(bloco.get("no"), dict):
+            raise ValueError("Faltam os metadados do nó no histórico.")
+
+    return historicos
+
+
+def _historico(historicos, corte, *, no="no1", divisao="sala"):
+    """
+    Reúne históricos consecutivos em memória para uma divisão.
+
+    Preserva as leituras necessárias nas fronteiras entre
+    ficheiros e mantém as lacunas reais de aquisição.
+    """
+    historicos = _blocos(historicos)
+    for bloco in historicos:
+        validar_historico(bloco, no)
+        persistencia._validar_ambito(bloco, no, divisao)
+        persistencia._validar_ambito(bloco["no"], no, divisao)
 
     blocos = sorted(
         historicos,
@@ -74,19 +88,16 @@ def _historico(historicos, corte):
         int(corte.timestamp()),
     )
 
-    pontos = [
-        leitura
-        for bloco in blocos
-        for leitura in bloco["leituras"]
-        if leitura["ts"] <= fim
-    ]
+    pontos = []
+    for bloco in blocos:
+        for leitura in bloco["leituras"]:
+            if leitura["divisao"] == divisao and leitura["ts"] <= fim:
+                persistencia._validar_ambito(leitura, no, divisao)
+                pontos.append(leitura)
 
-    if not any(
-        leitura["divisao"] == "sala"
-        for leitura in pontos
-    ):
+    if not pontos:
         raise ValueError(
-            "Sem leituras da sala até ao corte da emissão."
+            f"Sem leituras de {divisao} até ao corte da emissão."
         )
 
     return {
@@ -278,12 +289,45 @@ def _prever_dia(linhas, rf, emissao):
 # 4. Interface reutilizável
 # ============================================================
 
+def _carregar_modelo(historicos, registo, sha256_esperado, no, divisao, versao):
+    """Seleciona o artefacto antes de aplicar as suas regras de preparação."""
+    if no is None and divisao is None and versao is None:
+        # Preservar a interface original baseada na assinatura da configuração.
+        persistencia._validar_ambito(registo, "no1", "sala")
+        assinatura = validar_configuracao(registo, "no1", "sala")[2]
+        return persistencia.carregar_rf(
+            sha256_esperado,
+            configuracao_sha256=assinatura,
+        )
+
+    if no is None or divisao is None or versao is None:
+        raise ValueError("Indica o nó, a divisão e a revisão em conjunto.")
+
+    # A configuração histórica pode não incluir o fuso. A persistência
+    # valida o fuso do nó contra a configuração e o contexto do modelo.
+    metadados = _blocos(historicos)[0]["no"]
+    if metadados.get("no_id") != no:
+        raise ValueError("O histórico não corresponde ao nó selecionado.")
+
+    selecao = persistencia.SelecaoRF(
+        no=no,
+        divisao=divisao,
+        versao=versao,
+        registo=registo,
+        fuso=metadados.get("fuso"),
+    )
+    return persistencia.carregar_rf(sha256_esperado, selecao=selecao)
+
+
 def gerar_previsoes(
     historicos,
     registo,
     data_emissao,
     *,
     sha256_esperado,
+    no=None,
+    divisao=None,
+    versao=None,
 ):
     """
     Gera previsões locais utilizando o modelo guardado.
@@ -291,43 +335,51 @@ def gerar_previsoes(
     Recebe um histórico ou uma sequência de históricos,
     a configuração confirmada, a data local da emissão
     em AAAA-MM-DD e o SHA-256 de confiança do artefacto.
+    Para selecionar uma revisão, indicar no, divisao e versao em conjunto.
+    A omissão dos três argumentos identifica o no1/sala/v1.
     """
 
-    assinatura = validar_configuracao(
-        registo,
-        "no1",
-        "sala",
-    )[2]
-
-    rf = persistencia.carregar_rf(
-        sha256_esperado,
-        configuracao_sha256=assinatura,
+    rf = _carregar_modelo(
+        historicos, registo, sha256_esperado, no, divisao, versao
     )
 
+    contexto = rf["contexto"]
+    no = contexto["no_id"]
+    divisao = contexto["divisao"]
+    fuso = contexto["fuso"]
     regras = rf["preparacao"]
 
     emissao = datetime.combine(
         date.fromisoformat(data_emissao),
         time(regras["hora_emissao_local"]),
-        tzinfo=ZoneInfo(rf["contexto"]["fuso"]),
+        tzinfo=ZoneInfo(fuso),
     ).astimezone(timezone.utc)
 
     corte = emissao - timedelta(
         minutes=regras["margem_sensores_minutos"]
     )
 
+    historico = _historico(historicos, corte, no=no, divisao=divisao)
+    metadados = historico["no"]
+    if metadados.get("fuso") != fuso or registo.get("fuso", fuso) != fuso:
+        raise ValueError("Fuso incompatível com o modelo selecionado.")
+    if metadados.get("sensor_luz") not in (None, registo.get("sensor_luz")):
+        raise ValueError("Sensor de luz incompatível com a configuração.")
+
     # O modelo selecionado utiliza exclusivamente
     # a hora local e o histórico energético.
     # A lista de documentos meteorológicos fica vazia.
 
     lote = preparar_entradas(
-        _historico(historicos, corte),
+        historico,
         [],
-        "no1",
-        "sala",
+        no,
+        divisao,
         data_emissao,
         registo,
         janela_dias=regras["janela_dias"],
+        margem_sensores_minutos=regras["margem_sensores_minutos"],
+        limite_intervalo=contexto["limite_intervalo_segundos"],
     )
 
     return _prever_dia(
@@ -383,6 +435,10 @@ def main():
         help="SHA-256 de confiança do modelo guardado.",
     )
 
+    parser.add_argument("--no", help="Identificador do nó.")
+    parser.add_argument("--divisao", help="Divisão do nó selecionado.")
+    parser.add_argument("--versao", help="Revisão do artefacto, por exemplo v1.")
+
     opcoes = parser.parse_args()
 
     try:
@@ -394,6 +450,9 @@ def main():
             _ler_json(opcoes.configuracao),
             opcoes.data_emissao,
             sha256_esperado=opcoes.sha256,
+            no=opcoes.no,
+            divisao=opcoes.divisao,
+            versao=opcoes.versao,
         )
 
         # A saída é exclusivamente local.
