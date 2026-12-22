@@ -17,6 +17,7 @@ from sklearn.ensemble import RandomForestRegressor
 
 from ai.src.previsao import gerar_previsoes as g
 from ai.src.previsao import persistencia as p
+from ai.tests.test_previsao.test_persistencia import selecao_pwm, treino_pwm
 
 
 # ============================================================
@@ -162,6 +163,13 @@ def bloco(de, ate, instantes):
     }
 
 
+def ficheiro_json(pasta, nome, dados):
+    """Prepara um ficheiro temporário para a CLI."""
+    caminho = pasta / nome
+    caminho.write_text(json.dumps(dados), encoding="utf-8")
+    return str(caminho)
+
+
 # ============================================================
 # 4. Testes do gerador
 # ============================================================
@@ -244,24 +252,13 @@ class TestGerarPrevisoes(unittest.TestCase):
             [corte, corte + 15],
         )
 
-        def ficheiro(nome, dados):
-
-            caminho = self.pasta / nome
-
-            caminho.write_text(
-                json.dumps(dados),
-                encoding="utf-8",
-            )
-
-            return str(caminho)
-
         argv = [
             "gerar_previsoes",
             "--historico",
-            ficheiro("b.json", b),
-            ficheiro("a.json", a),
+            ficheiro_json(self.pasta, "b.json", b),
+            ficheiro_json(self.pasta, "a.json", a),
             "--configuracao",
-            ficheiro("cfg.json", {}),
+            ficheiro_json(self.pasta, "cfg.json", {}),
             "--data-emissao",
             "2026-12-06",
             "--sha256",
@@ -739,3 +736,164 @@ class TestGerarPrevisoes(unittest.TestCase):
                 [a, a],
                 self.emissao,
             )
+
+
+class TestSelecaoPorInstalacao(unittest.TestCase):
+    """Exercita a preparação real com artefactos e leituras fictícios."""
+
+    def setUp(self):
+        self.raiz = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(p, "RAIZ", self.raiz))
+        self.enterContext(patch.object(p, "_git", side_effect=[1, 0]))
+
+    def historico(self, selecao, dia="2026-12-05"):
+        inicio = datetime.fromisoformat(dia).replace(tzinfo=ZoneInfo(selecao.fuso))
+        de = int(inicio.timestamp())
+        ate = de + 86400
+        dados = bloco(de, ate, range(de, ate + 1, 30))
+        dados["no"].update(
+            no_id=selecao.no, fuso=selecao.fuso, sensor_luz="digital",
+            latitude=45.0, longitude=5.0,
+        )
+        for leitura in dados["leituras"]:
+            leitura["divisao"] = selecao.divisao
+        return dados
+
+    def test_equivalencia_original_e_explicita_sem_recurso_a_outra_revisao(self):
+        # A configuração é fictícia, mas respeita o perfil fixo do no1.
+        treino = treino_sintetico()
+        contexto = treino["contexto"]
+        cfg = selecao_pwm(no="no1", divisao="sala").registo
+        cfg.update(
+            configuracao_id=contexto["qa_configuracao_id"],
+            origem_energia=contexto["origem_energia"],
+            tensao_assumida_v=3.3,
+            potencia_referencia_mW=None,
+        )
+        selecao = p.SelecaoRF("no1", "sala", "v1", cfg, "Europe/Lisbon")
+        assinatura = g.validar_configuracao(cfg, "no1", "sala")[2]
+        contexto["qa_configuracao_sha256"] = assinatura
+        caminho, digest = p.guardar_rf(treino, configuracao_sha256=assinatura)
+        self.assertEqual(caminho, self.raiz / p.FICHEIRO)
+
+        args = (self.historico(selecao), cfg, "2026-12-06")
+        anterior = g.gerar_previsoes(*args, sha256_esperado=digest)
+        explicita = g.gerar_previsoes(
+            *args, sha256_esperado=digest, no="no1", divisao="sala", versao="v1"
+        )
+        anterior.pop("gerado_em_utc")
+        explicita.pop("gerado_em_utc")
+        self.assertEqual(explicita, anterior)
+        self.assertEqual(explicita["total_diario_mWh"], 6.0)
+
+        # Nem uma revisão em falta nem outro nó podem recorrer ao original.
+        outra = selecao_pwm()
+        with patch.object(p.joblib, "load") as ler:
+            with self.assertRaises(FileNotFoundError):
+                g.gerar_previsoes(
+                    *args, sha256_esperado=digest,
+                    no="no1", divisao="sala", versao="v2",
+                )
+            with self.assertRaises(FileNotFoundError):
+                g.gerar_previsoes(
+                    self.historico(outra), outra.registo, "2026-12-06",
+                    sha256_esperado=digest, no=outra.no,
+                    divisao=outra.divisao, versao=outra.versao,
+                )
+            ler.assert_not_called()
+        self.assertFalse((caminho.parent / "no1").exists())
+        self.assertFalse((caminho.parent / outra.no).exists())
+
+    def test_cli_seleciona_revisao_pwm_no_fuso_do_historico(self):
+        selecao = selecao_pwm("quarto", "v2")
+        _, digest = p.guardar_rf(treino_pwm(selecao), selecao=selecao)
+        historico = self.historico(selecao, "2027-10-29")
+
+        argv = [
+            "gerar_previsoes",
+            "--historico", ficheiro_json(self.raiz, "dia.json", historico),
+            "--configuracao", ficheiro_json(self.raiz, "cfg.json", selecao.registo),
+            "--data-emissao", "2027-10-30",
+            "--sha256", digest,
+            "--no", selecao.no,
+            "--divisao", selecao.divisao,
+            "--versao", selecao.versao,
+        ]
+        with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO) as saida:
+            g.main()
+
+        resultado = json.loads(saida.getvalue())
+        contexto = resultado["contexto"]
+        self.assertEqual(contexto["fuso"], "Europe/Zurich")
+        self.assertEqual(contexto["potencia_referencia_mW"], 18.5)
+        self.assertIsNone(contexto["tensao_assumida_v"])
+        self.assertEqual(resultado["emissao_utc"], "2027-10-30T18:00:00+00:00")
+        self.assertEqual(resultado["corte_sensores_utc"], "2027-10-30T17:55:00+00:00")
+        previsoes = resultado["previsoes"]
+        self.assertEqual(len(previsoes), 25)
+        self.assertEqual(len({x["inicio_hora_alvo_utc"] for x in previsoes}), 25)
+        self.assertEqual(sum(x["hora_local"] == 2 for x in previsoes), 2)
+        self.assertEqual(
+            {(x["no_id"], x["divisao"]) for x in previsoes},
+            {("no_teste", "quarto")},
+        )
+        self.assertEqual(resultado["total_diario_mWh"], 12.5)
+
+    def test_outra_divisao_nao_completa_hora_com_leitura_tardia(self):
+        selecao = selecao_pwm()
+        _, digest = p.guardar_rf(treino_pwm(selecao), selecao=selecao)
+        historico = self.historico(selecao)
+        leituras = historico["leituras"]
+        leituras.extend([
+            dict(leitura, divisao="quarto", led_pct=100)
+            for leitura in leituras
+        ])
+        corte = datetime(2026, 12, 6, 18, 55, tzinfo=UTC)
+        leituras[1]["recebido_ts"] = int(corte.timestamp()) + 1
+
+        resultado = g.gerar_previsoes(
+            historico, selecao.registo, "2026-12-06", sha256_esperado=digest,
+            no=selecao.no, divisao=selecao.divisao, versao=selecao.versao,
+        )
+        self.assertEqual(resultado["cobertura"]["horas_disponiveis"], 23)
+        self.assertEqual(resultado["previsoes"][0]["motivo"], "feature_ausente")
+        self.assertIsNone(resultado["total_diario_mWh"])
+
+    def test_selecao_incompleta_falha_antes_da_recuperacao(self):
+        with patch.object(p, "carregar_rf") as carregar:
+            for campo in ("no", "divisao", "versao"):
+                with self.subTest(ausente=campo):
+                    opcoes = dict(no="no1", divisao="sala", versao="v1")
+                    del opcoes[campo]
+                    with self.assertRaisesRegex(ValueError, "em conjunto"):
+                        g.gerar_previsoes(
+                            [], {}, "2026-12-06", sha256_esperado=CFG, **opcoes
+                        )
+            carregar.assert_not_called()
+
+    def test_rejeita_historicos_incompativeis_com_a_instalacao(self):
+        selecao = selecao_pwm()
+        _, digest = p.guardar_rf(treino_pwm(selecao), selecao=selecao)
+        base = self.historico(selecao)
+        base["leituras"] = base["leituras"][:2]
+        for campo, valor in (
+            ("no_id", "outro"),
+            ("fuso", "Europe/Lisbon"),
+            ("fuso", None),
+            ("sensor_luz", "lux"),
+            ("divisao", "quarto"),
+            ("ambito_eletrico", {"tipo": "total_circuitos"}),
+        ):
+            with self.subTest(campo=campo, valor=valor):
+                historico = deepcopy(base)
+                if campo in ("divisao", "ambito_eletrico"):
+                    for leitura in historico["leituras"]:
+                        leitura[campo] = valor
+                else:
+                    historico["no"][campo] = valor
+                with self.assertRaises(ValueError):
+                    g.gerar_previsoes(
+                        historico, selecao.registo, "2026-12-06",
+                        sha256_esperado=digest, no=selecao.no,
+                        divisao=selecao.divisao, versao=selecao.versao,
+                    )
