@@ -9,8 +9,8 @@ no no1 usou apenas a hora local e o histórico energético.
 
 Responsável pela IA: Diego Silva.
 
-Esta componente inclui a preparação dos dados, o treino, a avaliação
-e a persistência local do Random Forest experimental.
+Esta componente inclui a preparação dos dados, o treino, a avaliação,
+a persistência do Random Forest, a geração local e a exportação horária.
 A integração das previsões está pendente. O servidor, a base de dados
 e o dashboard permanecem sob responsabilidade dos respetivos elementos
 do grupo.
@@ -39,7 +39,7 @@ aquisição, validação, preparação energética, meteorologia,
 disponibilidade temporal, configurações históricas, preparação
 das entradas e associação posterior dos alvos.
 
-Em **17/12/2026**, a **Fase 2 está em desenvolvimento**. Ao primeiro
+Em **26/12/2026**, a **Fase 2 está em desenvolvimento**. Ao primeiro
 ensaio técnico do baseline histórico, da Regressão Linear e do Random
 Forest seguiu-se uma avaliação temporal com várias emissões da sala do
 no1. A secção 5 distingue as validações V1 e V2, a seleção experimental
@@ -326,6 +326,14 @@ As origens energéticas são identificadas por:
 Os alinhamentos temporais das variáveis meteorológicas continuam
 a respeitar o significado dos timestamps da fonte.
 
+O seletor aceitou `automatica_no1.json` para a emissão de 22/12/2026
+às 20h UTC e o dia-alvo 23/12 em `Europe/Lisbon`. A disponibilidade
+declarada às 17:30:03.447177 UTC ficou dentro da janela de 08h00 a
+19h55 UTC. Foram aceites 25 instantes para 24 intervalos. Uma amostra
+não comprova a continuidade diária. A disponibilidade histórica dos
+ficheiros da Single Runs API continua por verificar. O Random Forest
+mantém as duas variáveis originais sem meteorologia.
+
 #### Disponibilidade das entradas históricas
 
 - selecionar_leituras_disponiveis.py aplica a regra de disponibilidade
@@ -406,8 +414,8 @@ como variável validada do no5.
 
 ### Previsão e avaliação na Fase 2
 
-Os quatro módulos de `ai/src/previsao/` expõem funções Python sem
-interface de linha de comandos. A Fase 1 fornece entradas verificadas
+Os cinco módulos de `ai/src/previsao/` expõem funções Python.
+O gerador aceita comandos no terminal. A Fase 1 fornece entradas verificadas
 sem alvos futuros para a previsão e linhas com alvos já associados
 para o treino. O cálculo decorre em memória. Apenas `persistencia.py`
 grava e recupera o Random Forest local. A aquisição e o envio de
@@ -477,20 +485,61 @@ O corte de avaliação aplica-se na preparação dos alvos fornecidos
 à função. `avaliar_modelos` verifica que um alvo completo foi avaliado
 a partir do fim do intervalo, mas não recebe um argumento de corte.
 
+#### Exportação horária para análise
+
+`exportar_resultados_horarios` reutiliza os detalhes da avaliação sem
+recalcular o MAE. `_avaliar_intervalos` associa por nó, divisão e limites
+UTC, distinguindo horas locais repetidas. O CSV preserva os valores em
+mWh, incluindo zero e previsões negativas finitas da avaliação bruta.
+
+| Campo | Interpretação |
+|---|---|
+| `estado_previsao` | Disponibilidade da previsão, mesmo sem alvo válido |
+| `par_valido` | Apenas os pares válidos têm erro absoluto |
+| `motivo_alvo` e `motivo_exclusao` | Justificação das ausências e exclusões |
+| `comparacao_comum` | Inclusão ou exclusão da comparação dos três métodos. Vazio quando não há comparação. |
+
+A reprodução retrospetiva do no1/sala usou a emissão de 06/12/2026 às
+20h UTC, com corte às 19h55 UTC. O Random Forest guardado produziu as
+previsões antes de se associarem os alvos de 07/12. O instante de
+avaliação foi 15/12 às 19h55 UTC. Foram verificados 40 048 pontos
+de apoio das entradas e 5 723 dos alvos, sem novo ajuste.
+
+O CSV em memória tinha 21 campos e 24 linhas de dados. As 24 previsões
+disponíveis (100%) totalizaram 40,50695251709833 mWh previstos. Houve
+20 pares válidos (83,33%). Às 04h UTC, o alvo de 0 mWh era válido.
+Às 07h, 11h, 12h e 13h UTC, o CSV preservou as previsões. O alvo e o
+erro ficaram em branco por `cobertura_parcial`. A comparação comum
+ficou vazia porque esta reprodução só incluiu o Random Forest.
+
+A gravação exige criação exclusiva, destino sem redirecionamento em
+`ai/outputs/`, fora do índice e ignorado pelo Git. O CSV da reprodução
+retrospetiva do Random Forest v1 foi gravado em
+`ai/outputs/no1_sala_rf_reproducao_2026-12-07.csv`. As consultas
+`git ls-files --error-unmatch` e `git check-ignore -q` devolveram 1 e 0,
+respetivamente. O ficheiro coincide com o CSV em memória.
+A saída destina-se
+à análise local. A integração operacional continua pendente.
+
 #### Persistência local em `persistencia.py`
 
-O módulo aceita apenas o Random Forest do ensaio ampliado da sala do
-no1. O formato `smartlight_rf_v1` inclui o estimador ajustado, os
+`SelecaoRF` identifica nó, divisão, revisão, configuração histórica e fuso.
+O perfil no1/sala/v1 conserva o ficheiro original. As outras revisões
+usam `ai/models/<no>/<divisao>/<versao>/modelo.joblib` e exigem
+`revisao_artefacto` compatível. O no5 exige tratamento do total da iluminação.
+A seleção de outra instalação exige os seus próprios dados e modelo.
+
+O formato `smartlight_rf_v1` inclui o estimador ajustado, os
 metadados autorizados, os identificadores dos intervalos de treino e
 o instante real de criação em UTC, distinto do corte histórico.
 Os históricos, as matrizes de treino e os valores dos alvos ficam
 fora dos campos exportados.
 
-- `guardar_rf(treino, *, configuracao_sha256)` recebe o resultado do
-  treino e a assinatura da configuração histórica verificada na Fase 1.
+- `guardar_rf(treino, *, configuracao_sha256=None, selecao=None)` recebe o resultado do
+  treino e a assinatura original ou a seleção explícita.
   Valida o conteúdo, serializa-o em memória com `joblib` e devolve o
   caminho e o SHA-256 dos bytes gravados.
-- `carregar_rf(sha256_esperado, *, configuracao_sha256)` compara o
+- `carregar_rf(sha256_esperado, *, configuracao_sha256=None, selecao=None)` compara o
   SHA-256 dos bytes lidos com o valor guardado separadamente na gravação.
   Só depois chama `joblib.load` sobre esses mesmos bytes. Valida o
   conteúdo recuperado e devolve um dicionário com o estimador em
@@ -504,11 +553,11 @@ verificação de integridade, por si só, não garante a origem.
 
 | Proteção | Verificação implementada |
 |---|---|
-| Caminho e Git | O caminho é fixo e o módulo rejeita redirecionamentos. Antes de gravar, exige que `git ls-files` confirme a ausência no índice e que `git check-ignore` confirme a exclusão. |
+| Caminho e Git | A seleção determina o caminho e o módulo rejeita redirecionamentos. Antes de gravar, exige que `git ls-files` confirme a ausência no índice e que `git check-ignore` confirme a exclusão. |
 | Recusa de sobrescrita | Recusa um destino existente. O modo exclusivo `xb` impede a substituição mesmo que outro processo crie o ficheiro entretanto. |
 | Contexto e preparação | Confere o identificador e a assinatura da configuração histórica, o contexto elétrico, o fuso, o corte e as regras de preparação do ensaio. |
 | Estimador e preditores | Confere o tipo `RandomForestRegressor`, os parâmetros, as 100 árvores e a ordem dos preditores nos metadados e em `feature_names_in_`. |
-| Separação temporal | Exige 774 intervalos horários UTC distintos do no1/sala, distribuídos pelos 33 dias de 03/11 a 05/12/2026. Rejeita intervalos da semana de teste. |
+| Separação temporal | O perfil original exige 774 intervalos horários UTC distintos do no1/sala, distribuídos pelos 33 dias de 03/11 a 05/12/2026. Rejeita intervalos da semana de teste. |
 | Compatibilidade | Confere as versões das seis dependências de execução descritas na secção 7 e trata `InconsistentVersionWarning` como erro durante a recuperação. |
 
 ## 5. Modelo em V e rastreabilidade
@@ -523,9 +572,9 @@ contexto de emissão, construção das entradas, associação dos alvos
 e configuração histórica.
 
 Na Fase 2, os testes com dados sintéticos verificam as regras do
-baseline, a preparação do treino, a comparação dos três métodos
-e a persistência. Os testes de `persistencia.py` usam uma pasta
-temporária e simulam as respostas do Git. A verificação local das
+baseline, a preparação do treino, a comparação dos três métodos,
+a geração, a persistência e a exportação. Os testes de persistência e
+exportação simulam o Git em pastas temporárias. A verificação local das
 168 previsões com o modelo recuperado é uma experiência separada.
 A avaliação retrospetiva com dados reais mede o erro nos intervalos
 elegíveis. A validação física dos sensores continua separada.
@@ -587,6 +636,8 @@ os casos parametrizados.
 
 ### Testes automáticos da Fase 2 e total da componente
 
+A tabela conserva as contagens históricas de 17/12/2026.
+
 | Ficheiro em `ai/tests/test_previsao/` | Testes aprovados | Verificações |
 |---|---:|---|
 | `test_baseline.py` | 59 | Janela, fontes independentes, referência elegível, mudanças de hora e total diário |
@@ -594,7 +645,7 @@ os casos parametrizados.
 | `test_avaliar_modelos.py` | 50 | Previsão conjunta, associação por intervalo, MAE, coberturas, exclusões e negativos |
 | `test_persistencia.py` | 9 | Gravação e recuperação, proteção Git, integridade, compatibilidade e exclusão da semana de teste |
 
-Na última execução local comunicada pelo Diego, a Fase 2 totalizou
+Na verificação inicial da persistência, a Fase 2 totalizou
 **205 testes aprovados** (59 + 87 + 50 + 9). Com os 573 da Fase 1,
 a suite completa totalizou **778 testes aprovados**. Os **12 subtestes
 aprovados** integram dois dos nove testes de persistência. Três cobrem
@@ -606,8 +657,19 @@ anteriores e os 13 acrescentados para Random Forest. Nessa etapa,
 a Fase 2 reuniu 196 testes em 4,49 segundos e a suite completa
 769 testes em 8,36 segundos. As contagens de cada etapa são históricas.
 
-Não houve nova execução na atualização documental. O
-[README](../README.md#comandos-de-teste) contém os comandos por módulo
+#### Verificações posteriores
+
+- `test_recusa_artefacto_novo_sem_revisao` confirmou a rejeição de um
+  artefacto sintético sem `revisao_artefacto` mesmo com o SHA-256 correto.
+  A ressalva ficou encerrada com 804 testes e 52 subtestes aprovados.
+- Em 26/12/2026, os 50 casos anteriores e os oito novos casos de
+  exportação passaram em 12,44 s. Os testes `test_csv_*` verificam
+  os valores, as exclusões, a hora repetida, a preservação das entradas
+  e a recusa de sobrescrita e de destinos desprotegidos.
+- A suite completa teve **812 testes e 52 subtestes aprovados** em
+  13,77 s. Os 58 testes de avaliação e exportação integram os 812.
+
+O [README](../README.md#comandos-de-teste) contém os comandos por módulo
 e por conjunto de testes. Para a suite completa com rastreio abreviado,
 usar a raiz do repositório como diretório de trabalho.
 
@@ -1389,7 +1451,7 @@ ficam fora do ajuste final. Uma vez observados os resultados, qualquer
 alteração aos preditores ou ao modelo exige um período inédito para
 uma avaliação independente.
 
-A persistência está limitada ao ajuste experimental identificado na
+O artefacto real verificado corresponde ao ajuste experimental da
 secção 5. Para verificar a recuperação, comparam-se as previsões do
 estimador em memória e do estimador recuperado para as mesmas entradas.
 Esta comparação é independente da associação de alvos necessária
