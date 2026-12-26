@@ -414,6 +414,54 @@ class TestPersistencia(unittest.TestCase):
             self.assertEqual(dados["modelo"].predict(self.X.iloc[:1])[0], valor)
 
         self.assertFalse(self.caminho.exists())
+        
+    def test_recusa_artefacto_novo_sem_revisao(self):
+        """
+        Rejeitar um novo artefacto sem identificação da revisão,
+        mesmo quando o SHA-256 corresponde ao conteúdo preparado.
+        """
+
+        # Criar um artefacto sintético no ambiente temporário
+        # já utilizado pelos restantes testes.
+        selecao = selecao_pwm()
+
+        caminho, digest = p.guardar_rf(
+            treino_pwm(selecao),
+            selecao=selecao,
+        )
+
+        # Confirmar primeiro que o artefacto original é válido.
+        dados = p.carregar_rf(
+            digest,
+            selecao=selecao,
+        )
+
+        # Remover exclusivamente o metadado da revisão.
+        self.assertEqual(
+            dados.pop("revisao_artefacto"),
+            selecao.versao,
+        )
+
+        # Preparar os novos bytes e a respetiva referência
+        # de integridade antes da escrita.
+        memoria = BytesIO()
+        joblib.dump(dados, memoria)
+
+        conteudo = memoria.getvalue()
+        referencia = sha256(conteudo).hexdigest()
+
+        caminho.write_bytes(conteudo)
+
+        # A rejeição deve ocorrer pela estrutura incompleta,
+        # sem decorrer de uma divergência de SHA-256.
+        with self.assertRaisesRegex(
+            ValueError,
+            r"^Estrutura do artefacto inválida\.$",
+        ):
+            p.carregar_rf(
+                referencia,
+                selecao=selecao,
+            )
 
     def test_copia_nao_muda_revisao_nem_divisao(self):
         selecao = selecao_pwm()
