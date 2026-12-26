@@ -3,10 +3,22 @@
 return [
     'url_base'  => 'https://EXEMPLO',        // endereço do servidor do grupo, sem barra no fim
     'chave'     => 'COLOCAR_A_CHAVE_AQUI',   // vai no cabeçalho X-Chave, nunca para o browser
-    'exemplo'   => true,                    // true = dados inventados, para testar sem servidor
+    'exemplo'   => true,                     // true = dados inventados, para testar sem servidor
     'offline_s' => 60,                       // segundos sem leituras até a casa ficar «sem comunicação»
+    'inatividade_s' => 1800,                 // RF05: a sessão termina ao fim de 30 min sem interação
 
-        'utilizadores' => [
+    // Administradores: veem todas as casas. Hash gerado com
+    // php -r "echo password_hash('PALAVRA_PASSE', PASSWORD_DEFAULT);"
+    'utilizadores' => [
         'admin' => '$2y$10$SUBSTITUIR_PELO_HASH',
+    ],
+
+    // Código de cada casa, entregue ao cliente pelo instalador (RF01).
+    // No registo, o cliente indica o código e a conta fica ligada só a essa casa.
+    'codigos_casas' => [
+        'no1' => 'MUDAR-CODIGO-1',
+        'no2' => 'MUDAR-CODIGO-2',
+        'no3' => 'MUDAR-CODIGO-3',
+        'no4' => 'MUDAR-CODIGO-4',
     ],
 ];

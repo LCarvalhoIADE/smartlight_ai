@@ -4,6 +4,12 @@ Página web onde se consulta o estado da iluminação de cada casa. Funciona no 
 
 ## O que mostra
 
+- **Resumo no topo:** três cartões com as casas a comunicar, as divisões com luz acesa e os países monitorizados.
+- **Filtro por país:** Todas, Portugal ou Suíça.
+- **Modo demonstração:** um botão na barra lateral troca entre os dados reais e os dados de exemplo, sem mexer no `config.php`. Serve para a apresentação.
+- **Registo de clientes** (RF01): cada cliente cria a conta com o código da sua casa e só vê essa casa. Os administradores do `config.php` veem todas.
+- **Previsão para amanhã:** no detalhe da divisão, o total previsto e um gráfico das 24 horas, lidos no formato do contrato de previsões da IA (`ai/docs/contrato_previsoes.md`). Enquanto o servidor não tiver o endpoint `previsoes.php`, aparece «Ainda não há previsão»; no modo demonstração usa uma previsão de exemplo.
+- **Fim de sessão por inatividade** (RF05): a sessão termina ao fim de 30 minutos sem interação (a atualização automática não conta). O limite muda-se no `config.php` com `inatividade_s`.
 - **Início de sessão** (RF02, RF03): só se vê o painel depois de entrar, e a ligação «Sair» termina a sessão.
 - **A lista das casas sem comunicação** (RF40), no topo da página, com o tempo decorrido desde a última leitura.
 - **As casas agrupadas por país**, com a bandeira e a hora local de cada país.
@@ -32,9 +38,12 @@ O consumo conta desde a meia-noite, na hora local da casa. Cada leitura conta du
 |---|---|
 | `index.php` | Estrutura da página: cabeçalho, zona das casas e painel de detalhe. |
 | `login.php` e `logout.php` | Início e fim de sessão. |
+| `registo.php` | Criação de conta de cliente (RF01): email, palavra-passe com pelo menos 8 caracteres e o código da casa entregue pelo instalador. A conta fica ligada só a essa casa. |
+| `privado/` | Guarda as contas criadas no registo (`contas.php`). Não vai para o Git e não é acessível pelo browser. |
+| `modo.php` | Liga e desliga o modo demonstração (dados de exemplo) só para a sessão atual, a partir do botão da barra lateral. |
 | `inc/auth.php` | Controla a sessão e protege a página e os pedidos de dados. |
-| `dados.php` | Pede os dados à API do servidor e devolve-os à página em JSON (`?o=estado`, `?o=nos` ou `?o=historico`). |
-| `exemplo.php` | Dados inventados de quatro casas, para testar sem servidor. |
+| `dados.php` | Pede os dados à API do servidor e devolve-os à página em JSON (`?o=estado`, `?o=nos`, `?o=historico` ou `?o=previsao`). |
+| `exemplo.php` | Dados inventados com as casas e divisões reais (nós 1 a 4) e a maquete (nó 5), para testar sem servidor. A maquete não entra nas contagens dos cartões de resumo. |
 | `assets/painel.js` | Desenha as casas, o detalhe, o gráfico e o consumo, e atualiza a página. |
 | `assets/style.css` | Aspeto da página. Paleta azul, com o amarelo só onde há luz acesa. |
 | `config.php.example` | Modelo da configuração. |
@@ -56,8 +65,9 @@ A chave fica só no servidor do dashboard: o browser nunca a vê.
 1. Copiar `config.php.example` para `config.php`. Este ficheiro não vai para o repositório.
 2. Preencher `url_base` com o endereço do servidor (sem barra no fim) e `chave` com a chave de leitura.
 3. Em `utilizadores`, trocar o valor de exemplo pelo hash da palavra-passe, gerado com `php -r "echo password_hash('PALAVRA_PASSE', PASSWORD_DEFAULT);"`.
-4. Pôr `exemplo` a `false` para ver os dados reais. No modelo vem a `true`, que mostra dados inventados e serve para testar sem servidor.
-5. Para testar no PC: `php -S localhost:8000 -t dashboard`, a partir da pasta do repositório.
+4. Em `codigos_casas`, definir um código para cada casa. É o código que o instalador entrega ao cliente para ele criar a conta em `registo.php`.
+5. Pôr `exemplo` a `false` para ver os dados reais. No modelo vem a `true`, que mostra dados inventados e serve para testar sem servidor.
+6. Para testar no PC: `php -S localhost:8000 -t dashboard`, a partir da pasta do repositório.
 
 A disposição das divisões dentro de cada casa está em `PLANTAS`, no início do `painel.js`. As divisões que não estão lá são arrumadas automaticamente.
 
@@ -70,10 +80,9 @@ A disposição das divisões dentro de cada casa está em `PLANTAS`, no início 
 
 ## Ainda falta
 
-- Terminar a sessão ao fim de 30 minutos sem atividade (RF05).
 - A escolha do período do histórico (RF15): por agora, só as últimas 24 horas.
 - O consumo medido da maquete (nó 5): por agora é estimado pela intensidade do LED, como nos nós 2, 3 e 4.
-- A meteorologia, as previsões da IA e os alertas.
+- A meteorologia e os alertas. As previsões da IA esperam pelo endpoint `previsoes.php` no servidor.
 - A disposição real das divisões das casas 1, 3 e 4 em `PLANTAS`.
 
 ## Estado
