@@ -458,6 +458,17 @@ button { font: inherit; }
 .caixa-consumo h3 { margin-top: 10px; }
 .consumo { margin: 0; color: var(--tinta-2); font-size: 0.9rem; }
 
+.caixa-previsao {
+  margin-top: 12px;
+  padding: 4px 14px 12px;
+  border: 1px dashed var(--marca);
+  border-radius: 12px;
+}
+
+.caixa-previsao h3 { margin-top: 10px; }
+.caixa-grafico.pequena { height: 140px; margin-top: 8px; }
+.prev-origem { margin: 6px 0 0; font-size: 0.8rem; color: var(--tinta-2); }
+
 .consumo strong {
   display: block;
   font-family: var(--titulo);
@@ -555,6 +566,7 @@ button { font: inherit; }
 
 .login h1 { font-size: 1.7rem; }
 .login .sub { color: var(--tinta-2); margin: 0; }
+.login .aviso { color: var(--marca); background: var(--marca-claro); padding: 8px 12px; border-radius: 10px; font-weight: 700; margin: 0; }
 .login .erro { color: var(--alerta); background: var(--alerta-claro); padding: 8px 12px; border-radius: 10px; font-weight: 700; margin: 0; }
 
 .login label { display: grid; gap: 6px; font-weight: 700; font-size: 0.9rem; }

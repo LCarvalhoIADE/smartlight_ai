@@ -2,6 +2,12 @@
 require __DIR__ . '/inc/auth.php';
 
 $erro = '';
+$aviso = '';
+if (!empty($_SESSION['expirou'])) {
+    $min = max(1, intdiv(inatividade_max_s(), 60));
+    $aviso = "A sessão terminou ao fim de $min " . ($min === 1 ? 'minuto' : 'minutos') . ' sem atividade. Entre de novo.';
+    unset($_SESSION['expirou']);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = trim($_POST['utilizador'] ?? '');
     $pass = $_POST['palavra_passe'] ?? '';
@@ -66,6 +72,7 @@ if (sessao_ativa()) {
     <p class="eyebrow">SmartLight</p>
     <h1>Iniciar sessão</h1>
     <p class="sub">Entra para ver o estado da iluminação.</p>
+    <?php if ($aviso): ?><p class="aviso" role="status"><?= e($aviso) ?></p><?php endif; ?>
     <?php if ($erro): ?><p class="erro" role="alert"><?= e($erro) ?></p><?php endif; ?>
     <label>Email ou utilizador
       <input name="utilizador" required autofocus autocomplete="username">

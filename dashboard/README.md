@@ -8,6 +8,8 @@ Página web onde se consulta o estado da iluminação de cada casa. Funciona no 
 - **Filtro por país:** Todas, Portugal ou Suíça.
 - **Modo demonstração:** um botão na barra lateral troca entre os dados reais e os dados de exemplo, sem mexer no `config.php`. Serve para a apresentação.
 - **Registo de clientes** (RF01): cada cliente cria a conta com o código da sua casa e só vê essa casa. Os administradores do `config.php` veem todas.
+- **Previsão para amanhã:** no detalhe da divisão, o total previsto e um gráfico das 24 horas, lidos no formato do contrato de previsões da IA (`ai/docs/contrato_previsoes.md`). Enquanto o servidor não tiver o endpoint `previsoes.php`, aparece «Ainda não há previsão»; no modo demonstração usa uma previsão de exemplo.
+- **Fim de sessão por inatividade** (RF05): a sessão termina ao fim de 30 minutos sem interação (a atualização automática não conta). O limite muda-se no `config.php` com `inatividade_s`.
 - **Início de sessão** (RF02, RF03): só se vê o painel depois de entrar, e a ligação «Sair» termina a sessão.
 - **A lista das casas sem comunicação** (RF40), no topo da página, com o tempo decorrido desde a última leitura.
 - **As casas agrupadas por país**, com a bandeira e a hora local de cada país.
@@ -40,8 +42,8 @@ O consumo conta desde a meia-noite, na hora local da casa. Cada leitura conta du
 | `privado/` | Guarda as contas criadas no registo (`contas.php`). Não vai para o Git e não é acessível pelo browser. |
 | `modo.php` | Liga e desliga o modo demonstração (dados de exemplo) só para a sessão atual, a partir do botão da barra lateral. |
 | `inc/auth.php` | Controla a sessão e protege a página e os pedidos de dados. |
-| `dados.php` | Pede os dados à API do servidor e devolve-os à página em JSON (`?o=estado`, `?o=nos` ou `?o=historico`). |
-| `exemplo.php` | Dados inventados de quatro casas, para testar sem servidor. |
+| `dados.php` | Pede os dados à API do servidor e devolve-os à página em JSON (`?o=estado`, `?o=nos`, `?o=historico` ou `?o=previsao`). |
+| `exemplo.php` | Dados inventados com as casas e divisões reais (nós 1 a 4) e a maquete (nó 5), para testar sem servidor. A maquete não entra nas contagens dos cartões de resumo. |
 | `assets/painel.js` | Desenha as casas, o detalhe, o gráfico e o consumo, e atualiza a página. |
 | `assets/style.css` | Aspeto da página. Paleta azul, com o amarelo só onde há luz acesa. |
 | `config.php.example` | Modelo da configuração. |
@@ -78,10 +80,9 @@ A disposição das divisões dentro de cada casa está em `PLANTAS`, no início 
 
 ## Ainda falta
 
-- Terminar a sessão ao fim de 30 minutos sem atividade (RF05).
 - A escolha do período do histórico (RF15): por agora, só as últimas 24 horas.
 - O consumo medido da maquete (nó 5): por agora é estimado pela intensidade do LED, como nos nós 2, 3 e 4.
-- A meteorologia, as previsões da IA e os alertas.
+- A meteorologia e os alertas. As previsões da IA esperam pelo endpoint `previsoes.php` no servidor.
 - A disposição real das divisões das casas 1, 3 e 4 em `PLANTAS`.
 
 ## Estado

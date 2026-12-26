@@ -19,6 +19,7 @@ let casas = {};         // no_id -> { pais, fuso }
 let pacote = null;      // última resposta do estado
 let escolhida = null;   // { no, div }
 let grafico = null;
+let graficoPrev = null;
 let filtro = 'todos';    // país mostrado: 'todos', 'PT' ou 'CH'
 
 const $ = (id) => document.getElementById(id);
@@ -39,7 +40,7 @@ function haQuanto(seg) {
 }
 
 function nomeCasa(no) {
-  if (((casas[no] || {}).descricao || '').toLowerCase() === 'maquete') return 'Maquete';
+  if (eMaquete(no)) return 'Maquete';
   const m = /^no(\d+)$/.exec(no);
   return m ? `Casa ${m[1]}` : no;
 }
@@ -66,7 +67,7 @@ function textoLuz(l) {
 // ---------- pedidos ao dados.php ----------
 async function pedir(params) {
   const r = await fetch('dados.php?' + new URLSearchParams(params), { cache: 'no-store' });
-  if (r.status === 401) { location.href = 'login.php'; throw new Error('sessão terminada'); }
+  if (r.status === 401) { location.href = 'login.php'; throw new Error('sessão terminada'); }   // inclui o fim da sessão por inatividade (RF05)
   const corpo = await r.json();
   if (!r.ok) throw new Error(corpo.erro || `erro ${r.status}`);
   return corpo;
@@ -220,8 +221,13 @@ function desenharCasa(no, divs, cor) {
 }
 
 // ---------- resumo no topo: três cartões ----------
+function eMaquete(no) {
+  return ((casas[no] || {}).descricao || '').toLowerCase() === 'maquete';
+}
+
 function desenharResumo(porCasa) {
-  const ids = Object.keys(porCasa);
+  // A maquete não é uma casa: fica fora das contagens, como no relatório
+  const ids = Object.keys(porCasa).filter((no) => !eMaquete(no));
   let aComunicar = 0, divTotal = 0, divAcesas = 0;
   const paises = new Set();
   for (const no of ids) {
@@ -238,7 +244,9 @@ function desenharResumo(porCasa) {
   $('kpi-casas').innerHTML = `${aComunicar}<small> / ${ids.length}</small>`;
   $('kpi-casas-sub').textContent = semCom ? `${semCom} sem comunicação` : 'Todas a enviar leituras';
   $('kpi-luz').innerHTML = `${divAcesas}<small> / ${divTotal}</small>`;
-  $('kpi-luz-sub').textContent = 'Nas casas que estão a comunicar';
+  $('kpi-luz-sub').textContent = Object.keys(porCasa).some(eMaquete)
+    ? 'Nas casas que estão a comunicar (sem a maquete)'
+    : 'Nas casas que estão a comunicar';
   $('kpi-locais').textContent = paises.size;
   $('kpi-locais-sub').textContent = [...paises].map((p) => PAISES[p] || p).join(' e ');
 }
@@ -387,6 +395,68 @@ function desenharGrafico(leituras, fuso) {
   });
 }
 
+// ---------- previsão da IA para amanhã ----------
+// Formato do contrato de previsões (ai/docs/contrato_previsoes.md): energia em Wh, um intervalo por hora.
+// Só se mostra o total do dia quando todas as horas têm previsão, como pede o contrato.
+const NOMES_METODO = {
+  baseline_historico: 'referência histórica',
+  regressao_linear: 'regressão linear',
+  random_forest_regressor: 'Random Forest',
+};
+
+async function desenharPrevisao(no, div) {
+  const resumo = $('prev-resumo'), caixa = $('prev-caixa-grafico'), origem = $('prev-origem');
+  resumo.textContent = 'A carregar…';
+  caixa.hidden = true;
+  origem.textContent = '';
+  let p;
+  try {
+    p = await pedir({ o: 'previsao', no_id: no, divisao: div });
+  } catch (e) {
+    resumo.textContent = 'Não foi possível obter a previsão.';
+    return;
+  }
+  if (!escolhida || escolhida.no !== no || escolhida.div !== div) return;   // entretanto escolheu outra divisão
+  if (p.sem_previsao || !Array.isArray(p.intervalos) || !p.intervalos.length) {
+    resumo.textContent = 'Ainda não há previsão para esta divisão. A IA publica a previsão do dia seguinte às 20h.';
+    return;
+  }
+
+  const fuso = p.fuso || (casas[no] || {}).fuso;
+  const fator = p.unidade_energia === 'Wh' ? 1000 : 1;                   // mostramos em mWh, como o consumo de hoje
+  const horas = p.intervalos.map((i) => horaLocal(fuso, Date.parse(i.inicio_hora_alvo_utc) / 1000));
+  const valores = p.intervalos.map((i) => i.estado_previsao === 'disponivel' && i.energia_prevista !== null
+    ? Number(i.energia_prevista) * fator : null);
+  const faltam = valores.filter((v) => v === null).length;
+
+  resumo.innerHTML = '';
+  if (faltam === 0) {
+    const total = valores.reduce((a, v) => a + v, 0);
+    const pico = valores.indexOf(Math.max(...valores));
+    resumo.append(el('strong', '', `${total.toFixed(1)} mWh`),
+      el('span', '', `previstos para amanhã. Mais consumo por volta das ${horas[pico]}.`));
+  } else {
+    resumo.append(el('span', '', `Previsão incompleta: ${faltam} de ${valores.length} horas sem previsão, por isso não se mostra o total do dia.`));
+  }
+
+  caixa.hidden = false;
+  if (graficoPrev) graficoPrev.destroy();
+  graficoPrev = new Chart($('grafico-prev'), {
+    type: 'bar',
+    data: { labels: horas, datasets: [{ label: 'Previsto (mWh)', data: valores, backgroundColor: '#1F8A84', borderRadius: 3 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      scales: { x: { ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { beginAtZero: true } },
+      plugins: { legend: { display: false } },
+    },
+  });
+
+  const emitida = p.emissao_utc ? horaLocal(fuso, Date.parse(p.emissao_utc) / 1000) : '';
+  const metodo = NOMES_METODO[(p.modelo || {}).metodo] || (p.modelo || {}).metodo || '';
+  origem.textContent = [metodo && `Modelo: ${metodo}`, emitida && `emitida às ${emitida}`, p.exemplo && p.exemplo.ficticio ? 'dados de exemplo' : '']
+    .filter(Boolean).join(' · ');
+}
+
 async function escolher(no, div) {
   escolhida = { no, div };
   $('det-vazio').hidden = true;
@@ -396,6 +466,7 @@ async function escolher(no, div) {
   if (window.innerWidth <= 900) $('detalhe').scrollIntoView({ behavior: 'smooth' });
 
   $('det-consumo').textContent = 'A calcular…';
+  desenharPrevisao(no, div);
   try {
     const fuso = (casas[no] || {}).fuso;
     const h = await pedir({ o: 'historico', no_id: no, divisao: div });

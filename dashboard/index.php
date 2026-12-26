@@ -117,6 +117,14 @@ $admin = casas_permitidas() === null;
           <h3>Consumo de hoje</h3>
           <p id="det-consumo" class="consumo">A calcular…</p>
         </div>
+
+        <!-- Previsão da IA para o dia seguinte (contrato de previsões, energia em Wh) -->
+        <div class="caixa-previsao">
+          <h3>Previsão para amanhã</h3>
+          <p id="prev-resumo" class="consumo">A carregar…</p>
+          <div id="prev-caixa-grafico" class="caixa-grafico pequena" hidden><canvas id="grafico-prev"></canvas></div>
+          <p id="prev-origem" class="prev-origem"></p>
+        </div>
       </div>
     </aside>
   </main>
