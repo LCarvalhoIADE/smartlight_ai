@@ -46,3 +46,4 @@ dist/
 # Cópias de segurança da base de dados
 backups/
 *.sql.gz
+/ai/outputs/*.csv

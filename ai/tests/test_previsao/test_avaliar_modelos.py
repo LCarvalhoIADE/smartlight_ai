@@ -7,14 +7,18 @@ a associação dos alvos e o cálculo das métricas.
 Utilizam exclusivamente dados sintéticos controlados.
 """
 
+import csv
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ai.src.previsao import persistencia
 from ai.src.previsao.avaliar_modelos import (
     METODOS,
+    _avaliar_intervalos,
     avaliar_modelos,
+    exportar_resultados_horarios,
     produzir_previsoes,
 )
 
@@ -875,3 +879,145 @@ def test_avaliacao_preserva_dados_originais():
 
     assert resultado == copia_resultado
     assert alvos == copia_alvos
+
+
+# Exportação local. Só são usados dados sintéticos e uma pasta temporária.
+
+
+@pytest.fixture
+def destino_csv(tmp_path, monkeypatch):
+    pasta = tmp_path / "ai" / "outputs"
+    pasta.mkdir(parents=True)
+    monkeypatch.setattr(persistencia, "RAIZ", tmp_path)
+
+    def consultar_git(*args, relativo):
+        assert relativo == "ai/outputs/horas.csv"
+        return {("ls-files", "--error-unmatch"): 1, ("check-ignore", "-q"): 0}[args]
+
+    monkeypatch.setattr(persistencia, "_git", consultar_git)
+    return pasta / "horas.csv"
+
+
+def test_csv_preserva_pares_motivos_e_entrada(destino_csv):
+    previsoes, alvos = criar_experiencia()
+    primeira, segunda, terceira = previsoes["previsoes"]
+    alvos[0]["alvo_energia_mWh"] = 0
+    primeira["metodos"]["baseline"] = criar_previsao(0)
+    negativa = -0.216713381234567
+    primeira["metodos"]["regressao_linear"] = criar_previsao(negativa)
+    segunda["metodos"]["baseline"] = criar_previsao(None)
+    alvos[2]["alvo_estado"] = "cobertura_parcial"
+    avaliacao = avaliar_modelos(previsoes, alvos[::-1])
+    original = deepcopy(avaliacao)
+
+    texto = exportar_resultados_horarios(avaliacao, experiencia="ensaio, A")
+    assert not destino_csv.exists()
+    criado = exportar_resultados_horarios(avaliacao, destino_csv, experiencia="ensaio, A")
+    assert criado == destino_csv
+    assert criado.read_bytes() == texto.encode("utf-8")
+    assert avaliacao == original
+    with destino_csv.open(encoding="utf-8", newline="") as f:
+        linhas = list(csv.DictReader(f))
+
+    assert len(linhas) == 9
+    indice = {(l["inicio_hora_alvo_utc"], l["metodo"]): l for l in linhas}
+    for hora in original["detalhes"]:
+        for metodo in METODOS:
+            linha = indice[hora["inicio_hora_alvo_utc"], metodo]
+            assert linha["experiencia"] == "ensaio, A"
+            assert (linha["no_id"], linha["divisao"]) == ("no_teste", "sala")
+            assert linha["emissao_utc"] == original["emissao_utc"]
+            assert linha["fim_hora_alvo_utc"] == hora["fim_hora_alvo_utc"]
+            assert linha["fuso"] == "Europe/Lisbon"
+            assert linha["unidade"] == "mWh"
+            assert linha["comparacao_comum"] == str(hora["comparacao_comum"])
+
+    zero = indice[primeira["inicio_hora_alvo_utc"], "baseline"]
+    assert float(zero["energia_prevista_mWh"]) == float(zero["alvo_energia_mWh"]) == 0
+    assert float(zero["erro_absoluto_mWh"]) == 0
+    assert zero["par_valido"] == "True"
+    linear = indice[primeira["inicio_hora_alvo_utc"], "regressao_linear"]
+    assert float(linear["energia_prevista_mWh"]) == negativa
+    assert float(linear["erro_absoluto_mWh"]) == original["detalhes"][0][
+        "metodos"
+    ]["regressao_linear"]["erro_absoluto_mWh"]
+
+    falta = indice[segunda["inicio_hora_alvo_utc"], "baseline"]
+    assert falta["estado_previsao"] == "indisponivel"
+    assert falta["energia_prevista_mWh"] == falta["erro_absoluto_mWh"] == ""
+    assert falta["motivo_exclusao"] == "sem_referencia_historica_elegivel"
+    assert falta["par_valido"] == "False"
+    individual = indice[segunda["inicio_hora_alvo_utc"], "regressao_linear"]
+    assert individual["par_valido"] == "True"
+    assert individual["comparacao_comum"] == "False"
+
+    parcial = indice[terceira["inicio_hora_alvo_utc"], "baseline"]
+    assert parcial["estado_previsao"] == "disponivel"
+    assert parcial["alvo_energia_mWh"] == parcial["erro_absoluto_mWh"] == ""
+    assert parcial["motivo_alvo"] == parcial["motivo_exclusao"] == "cobertura_parcial"
+    assert parcial["par_valido"] == "False"
+
+
+def test_csv_so_rf_sem_comparacao_nem_metodos_ficticios(destino_csv):
+    resultado, alvos = criar_experiencia()
+    rf = "random_forest_regressor"
+    for hora in resultado["previsoes"]:
+        hora["metodos"] = {rf: hora["metodos"][rf]}
+
+    with pytest.raises(ValueError, match="Conjunto de métodos"):
+        avaliar_modelos(resultado, alvos)
+    detalhes, *_ = _avaliar_intervalos(resultado, alvos, (rf,))
+    exportar_resultados_horarios({**resultado, "detalhes": detalhes}, destino_csv)
+    with destino_csv.open(encoding="utf-8", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    assert len(linhas) == len(detalhes)
+    assert all(l["metodo"] == rf and l["comparacao_comum"] == "" for l in linhas)
+    assert all(l["experiencia"] == l["ambito_energia"] == "" for l in linhas)
+
+
+def test_csv_emissoes_distintas_e_hora_local_repetida(destino_csv):
+    previsoes, alvos = criar_experiencia()
+    for i, (hora, alvo) in enumerate(zip(previsoes["previsoes"], alvos, strict=True)):
+        instante = datetime(2026, 10, 25, i, tzinfo=timezone.utc)
+        for registo in (hora, alvo):
+            registo["inicio_hora_alvo_utc"] = instante.isoformat()
+            registo["fim_hora_alvo_utc"] = (instante + timedelta(hours=1)).isoformat()
+        hora["hora_local"] = (1, 1, 2)[i]
+        hora["data_alvo_local"] = previsoes["data_alvo_local"] = "2026-10-25"
+        hora["emissao_utc"] = previsoes["emissao_utc"] = "2026-10-24T19:00:00+00:00"
+    a = avaliar_modelos(previsoes, alvos)
+    b = avaliar_modelos(*criar_experiencia())
+    exportar_resultados_horarios([a, b], destino_csv)
+    with destino_csv.open(encoding="utf-8", newline="") as f:
+        linhas = list(csv.DictReader(f))
+    assert len(linhas) == 18
+    assert {l["emissao_utc"] for l in linhas} == {a["emissao_utc"], b["emissao_utc"]}
+    repetidas = {l["inicio_hora_alvo_utc"] for l in linhas
+                 if l["data_alvo_local"] == "2026-10-25" and l["hora_local"] == "1"}
+    assert len(repetidas) == 2
+
+
+def test_csv_preserva_ficheiro_existente(destino_csv):
+    destino_csv.write_bytes(b"preservar")
+    with pytest.raises(FileExistsError):
+        exportar_resultados_horarios(avaliar_modelos(*criar_experiencia()), destino_csv)
+    assert destino_csv.read_bytes() == b"preservar"
+
+
+def test_csv_recusa_duplicados_e_destino_exterior(destino_csv):
+    avaliacao = avaliar_modelos(*criar_experiencia())
+    with pytest.raises(ValueError, match="duplicados"):
+        exportar_resultados_horarios([avaliacao, avaliacao], destino_csv)
+    fora = destino_csv.parent.parent / "fora.csv"
+    with pytest.raises(ValueError, match="outputs"):
+        exportar_resultados_horarios(avaliacao, fora)
+    assert not destino_csv.exists() and not fora.exists()
+
+
+@pytest.mark.parametrize("codigos", [(0,), (1, 1), (1, 128)])
+def test_csv_recusa_destino_sem_protecao(destino_csv, monkeypatch, codigos):
+    respostas = iter(codigos)
+    monkeypatch.setattr(persistencia, "_git", lambda *a, **k: next(respostas))
+    with pytest.raises(PermissionError):
+        exportar_resultados_horarios(avaliar_modelos(*criar_experiencia()), destino_csv)
+    assert not destino_csv.exists()
