@@ -16,7 +16,7 @@ entre treino, validação e teste.
 
 ## Estado atual
 
-Em 17/12/2026, a **Fase 2 está em desenvolvimento**. Após as validações
+Em 26/12/2026, a **Fase 2 está em desenvolvimento**. Após as validações
 temporais V1 e V2, o **Random Forest Regressor** foi selecionado como
 candidato experimental para a sala do no1. O ajuste final usou 774
 observações. No [ensaio temporal ampliado](docs/engenharia_software.md#ensaio-temporal-ampliado-do-no1),
@@ -27,6 +27,11 @@ O modelo está guardado localmente em `ai/models/`. A diferença máxima
 entre as 168 previsões antes e depois da recuperação foi de **0,0 mWh**.
 Esta comparação verifica a persistência. O MAE mede o erro face aos
 alvos observados.
+
+Uma nova sessão reproduziu as 168 previsões sem novo treino.
+O seletor aceitou a amostra meteorológica automática do no1 de 22/12
+para o dia 23/12. O modelo continua a usar apenas a hora local e o
+histórico energético de sete dias.
 
 ### Conclusão do primeiro ensaio técnico
 
@@ -96,8 +101,8 @@ Na pasta `ai/`, o código e os testes de previsão estão separados dos
 módulos de aquisição e preparação de dados.
 
 - `data/raw/` e `data/processed/` guardam os dados originais e preparados localmente.
-- `src/` contém os módulos Python. Em `src/previsao/` ficam o baseline, o treino, a avaliação e a persistência.
-- `tests/` contém os testes automáticos com dados fictícios. Os quatro ficheiros da Fase 2 estão em `tests/test_previsao/`.
+- `src/` contém os módulos Python. Em `src/previsao/` ficam o baseline, o treino, a avaliação, a persistência e a geração local.
+- `tests/` contém os testes automáticos com dados fictícios. Os cinco ficheiros da Fase 2 estão em `tests/test_previsao/`.
 - `models/` contém o artefacto local do Random Forest e está fora do Git.
 - `outputs/` destina-se a resultados, métricas e gráficos.
 - `requirements.txt` identifica as dependências do ambiente.
@@ -316,8 +321,8 @@ A seleção não transforma uma estimativa numa medição física.
 
 ### Utilizar os módulos de previsão
 
-Os quatro módulos de `ai.src.previsao` expõem funções Python, sem
-interface de linha de comandos.
+Os cinco módulos de `ai.src.previsao` expõem funções Python.
+O gerador local também tem uma interface de linha de comandos.
 
 - **`baseline.py`** — `prever_baseline(entradas, *entradas_adicionais)`
   usa entradas verificadas da Fase 1, sem alvos futuros. Seleciona a
@@ -336,12 +341,31 @@ interface de linha de comandos.
   o caminho e o SHA-256 do artefacto. `carregar_rf(sha256_esperado, *, configuracao_sha256)`
   verifica a integridade antes do carregamento e devolve o dicionário
   validado com o modelo e os metadados.
+  A seleção explícita usa `selecao=SelecaoRF(...)` nas duas funções.
+- **`gerar_previsoes.py`** — indicar `--no`, `--divisao` e `--versao` em
+  conjunto ou omitir os três para usar no1/sala/v1. Consultar as opções
+  com `python -m ai.src.previsao.gerar_previsoes --help`. O consumo
+  conjunto do no5 fica fora da seleção por divisão.
 
 **Carregar apenas artefactos `joblib` de origem confiável.** Conservar
 o SHA-256 da gravação separadamente. A persistência usa `joblib==1.6.0`,
 já incluído em `ai/requirements.txt`. A recuperação exige a configuração
 histórica correspondente e as versões exatas de Python, NumPy, pandas,
 scikit-learn, SciPy e joblib registadas no artefacto.
+
+### Resultados horários para análise local
+
+Em `avaliar_modelos.py`, `exportar_resultados_horarios(avaliacao)` devolve
+o CSV em memória. Aceita uma avaliação ou uma lista de avaliações.
+O argumento `experiencia` identifica o ensaio. A gravação exige um
+`destino` novo em `ai/outputs/`, ignorado pelo Git e fora do índice.
+
+Cada linha identifica um método e um intervalo UTC. A previsão, o alvo
+e o erro absoluto estão em mWh. O CSV usa UTF-8, vírgula e ponto decimal.
+Preservar zeros e deixar as ausências em branco. A reprodução retrospetiva do
+Random Forest v1 para no1/sala, de 07/12/2026, foi gravada e verificada em
+`ai/outputs/no1_sala_rf_reproducao_2026-12-07.csv`.
+O contrato da API e a integração operacional continuam pendentes.
 
 ## Entrada e saída
 
@@ -517,9 +541,14 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 O projeto segue o Modelo em V. A [Engenharia de Software](docs/engenharia_software.md)
 relaciona os requisitos com os testes e as verificações manuais.
 
-A última execução local comunicada pelo Diego teve **778 testes aprovados**
+Em 26/12/2026, passaram **812 testes e 52 subtestes** em 13,77 s.
+Os 58 testes de avaliação e exportação passaram em 12,44 s e estão
+incluídos nos 812. O ponto anterior de 804 testes e 52 subtestes
+encerrou a ressalva sobre `revisao_artefacto`.
+
+Na verificação inicial da persistência passaram **778 testes**
 (573 da Fase 1 e 205 da Fase 2) e **12 subtestes aprovados**. Os subtestes
-estão incluídos nos casos de persistência e não se somam ao total.
+contam-se separadamente.
 
 ### Comandos de teste
 
@@ -529,6 +558,7 @@ python -m pytest ai/tests/test_previsao/test_baseline.py -q
 python -m pytest ai/tests/test_previsao/test_treinar_modelos.py -q
 python -m pytest ai/tests/test_previsao/test_avaliar_modelos.py -q
 python -m pytest ai/tests/test_previsao/test_persistencia.py -q
+python -m pytest ai/tests/test_previsao/test_gerar_previsoes.py -q
 
 # Fase 2
 python -m pytest ai/tests/test_previsao -q
@@ -538,6 +568,8 @@ python -m pytest ai/tests -q
 ```
 
 ### Fase 2 — Previsão, avaliação e persistência
+
+A tabela conserva as contagens da persistência inicial de 17/12/2026.
 
 | Módulo | Testes | Regras verificadas |
 |---|---:|---|
