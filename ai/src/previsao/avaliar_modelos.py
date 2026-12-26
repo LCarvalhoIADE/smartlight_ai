@@ -16,10 +16,13 @@ os intervalos válidos comuns aos três métodos.
 Todas as energias e métricas são expressas em mWh.
 """
 
+import csv
 import math
 
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from io import StringIO
+from pathlib import Path
 from statistics import mean
 
 import pandas as pd
@@ -596,20 +599,8 @@ def _obter_energia_prevista(previsao):
 # ============================================================
 
 
-def avaliar_modelos(resultado, alvos):
-    """
-    Avalia as previsões através do erro absoluto médio.
-
-    A associação utiliza o nó, divisão e limites UTC
-    de cada intervalo.
-
-    O MAE individual utiliza os pares válidos de cada método.
-    O MAE comum utiliza exclusivamente os pares válidos
-    simultaneamente para os três métodos.
-
-    A ausência de pares produz MAE igual a None.
-    """
-
+def _avaliar_intervalos(resultado, alvos, metodos):
+    """Associa apenas os métodos pedidos, sem calcular MAE ou interseções."""
     if not isinstance(resultado, dict):
         raise ValueError("Resultado de previsão inválido.")
 
@@ -639,17 +630,17 @@ def avaliar_modelos(resultado, alvos):
 
     erros = {
         nome: {}
-        for nome in METODOS
+        for nome in metodos
     }
 
     valores = {
         nome: {}
-        for nome in METODOS
+        for nome in metodos
     }
 
     exclusoes = {
         nome: Counter()
-        for nome in METODOS
+        for nome in metodos
     }
 
     detalhes = []
@@ -675,7 +666,7 @@ def avaliar_modelos(resultado, alvos):
                 "Contexto temporal da previsão incompatível."
             )
 
-        if set(linha["metodos"]) != set(METODOS):
+        if set(linha["metodos"]) != set(metodos):
             raise ValueError("Conjunto de métodos incompatível.")
 
         alvo = indice_alvos.get(chave)
@@ -707,7 +698,7 @@ def avaliar_modelos(resultado, alvos):
             "metodos": {},
         }
 
-        for nome in METODOS:
+        for nome in metodos:
             previsao = linha["metodos"][nome]
 
             energia, motivo = _obter_energia_prevista(previsao)
@@ -744,6 +735,28 @@ def avaliar_modelos(resultado, alvos):
 
         detalhes.append(detalhe)
 
+    return detalhes, alvos_validos, erros, valores, exclusoes
+
+
+def avaliar_modelos(resultado, alvos):
+    """
+    Avalia as previsões através do erro absoluto médio.
+
+    A associação utiliza o nó, divisão e limites UTC
+    de cada intervalo.
+
+    O MAE individual utiliza os pares válidos de cada método.
+    O MAE comum utiliza exclusivamente os pares válidos
+    simultaneamente para os três métodos.
+
+    A ausência de pares produz MAE igual a None.
+    """
+
+    detalhes, alvos_validos, erros, valores, exclusoes = _avaliar_intervalos(
+        resultado, alvos, METODOS
+    )
+    contexto = resultado["contexto"]
+
     # --------------------------------------------------------
     # Interseção dos intervalos elegíveis dos três métodos
     # --------------------------------------------------------
@@ -752,7 +765,7 @@ def avaliar_modelos(resultado, alvos):
         *(set(erros[nome]) for nome in METODOS)
     )
 
-    total = len(indice_previsoes)
+    total = len(detalhes)
     metricas = {}
 
     for nome in METODOS:
@@ -838,3 +851,93 @@ def avaliar_modelos(resultado, alvos):
         "metricas": metricas,
         "detalhes": detalhes,
     }
+
+
+# ============================================================
+# 8. Exportação local para análise
+# ============================================================
+
+
+def exportar_resultados_horarios(avaliacoes, destino=None, *, experiencia=None):
+    """Grava os detalhes de uma ou mais emissões, sem recalcular métricas.
+
+    Sem destino, devolve o CSV em memória. Com destino, devolve o caminho
+    do novo ficheiro após confirmar a proteção local.
+    O identificador da experiência pode vir de cada avaliação ou do
+    chamador. Uma comparação comum que não foi realizada fica em branco.
+    """
+    memoria = StringIO(newline="")
+    csv_out = csv.writer(memoria)
+    csv_out.writerow((
+        "experiencia", "no_id", "divisao", "ambito_energia", "origem_energia",
+        "metodo", "emissao_utc", "data_alvo_local", "inicio_hora_alvo_utc",
+        "fim_hora_alvo_utc", "hora_local", "fuso", "unidade",
+        "energia_prevista_mWh", "alvo_energia_mWh", "erro_absoluto_mWh",
+        "estado_previsao", "motivo_alvo", "motivo_exclusao",
+        "par_valido", "comparacao_comum",
+    ))
+    if isinstance(avaliacoes, dict):
+        avaliacoes = [avaliacoes]
+
+    vistos = set()
+    for avaliacao in avaliacoes:
+        contexto = avaliacao["contexto"]
+        nome = avaliacao.get("experiencia", experiencia)
+        emissao = _instante_utc(avaliacao["emissao_utc"]).isoformat()
+        if avaliacao["unidade"] != "mWh":
+            raise ValueError("Unidade energética incompatível.")
+        for hora in avaliacao["detalhes"]:
+            intervalo = _chave_intervalo(hora)
+            for metodo, par in hora["metodos"].items():
+                chave = nome, emissao, intervalo, metodo
+                if chave in vistos:
+                    raise ValueError("Método e intervalo duplicados na emissão.")
+                vistos.add(chave)
+                erro = par["erro_absoluto_mWh"]
+                csv_out.writerow((
+                    nome, hora["no_id"], hora["divisao"],
+                    contexto.get("ambito_energia"), contexto.get("origem_energia"),
+                    metodo, emissao, avaliacao["data_alvo_local"],
+                    intervalo[2].isoformat(), intervalo[3].isoformat(),
+                    hora["hora_local"], contexto["fuso"], avaliacao["unidade"],
+                    par["energia_prevista_mWh"], hora["alvo_energia_mWh"], erro,
+                    par["estado"], hora["motivo_alvo"], par["motivo_exclusao"],
+                    erro is not None, hora.get("comparacao_comum"),
+                ))
+
+    if not vistos:
+        raise ValueError("Não existem resultados horários para exportar.")
+
+    if destino is None:
+        return memoria.getvalue()
+
+    from ai.src.previsao import persistencia
+
+    destino = Path(destino).absolute()
+    raiz = persistencia.RAIZ
+    if (
+        destino.suffix.lower() != ".csv"
+        or not destino.is_relative_to(raiz / "ai/outputs")
+        or destino.resolve() != destino
+        or destino.is_symlink()
+    ):
+        raise ValueError("Indica um CSV local dentro de ai/outputs.")
+    if destino.exists():
+        raise FileExistsError(destino)
+
+    relativo = destino.relative_to(raiz).as_posix()
+    if (
+        persistencia._git("ls-files", "--error-unmatch", relativo=relativo) != 1
+        or persistencia._git("check-ignore", "-q", relativo=relativo) != 0
+    ):
+        raise PermissionError("O CSV deve estar ignorado e fora do índice Git.")
+
+    # Abrir fora do try garante que uma colisão nunca apaga o ficheiro anterior.
+    novo = destino.open("x", encoding="utf-8", newline="")
+    try:
+        with novo:
+            novo.write(memoria.getvalue())
+    except BaseException:
+        destino.unlink(missing_ok=True)
+        raise
+    return destino
