@@ -435,7 +435,7 @@ como variável validada do no5.
 
 ### Previsão e avaliação na Fase 2
 
-Os seis módulos de `ai/src/previsao/` expõem funções Python. O gerador
+Os sete módulos de `ai/src/previsao/` expõem funções Python. O gerador
 e o conversor também aceitam comandos no terminal. A Fase 1 fornece
 entradas verificadas sem alvos futuros para a previsão e linhas com alvos
 associados para o treino. O cálculo decorre em memória. Apenas `persistencia.py`
@@ -505,6 +505,53 @@ o alvo, a unidade, a ordem dos preditores e os metadados de treino.
 O corte de avaliação aplica-se na preparação dos alvos fornecidos
 à função. `avaliar_modelos` verifica que um alvo completo foi avaliado
 a partir do fim do intervalo, mas não recebe um argumento de corte.
+
+#### Passo 5 — Experiência controlada com meteorologia
+
+`experiencia_meteorologia.py` compara cinco séries em memória. O baseline
+mantém a referência histórica. Para a Regressão Linear e o Random Forest,
+a variante de base usa `hora_local` e `energia_media_mesma_hora_mWh`.
+A variante meteorológica acrescenta `meteo_cloud_cover` (%) no início
+do intervalo e `meteo_shortwave_radiation` (W/m²) no fim, referente à
+hora anterior. O ensaio é independente do Random Forest v1 guardado.
+
+1. **Preparar as entradas.** `preparar_entradas(..., ecmwf=True)` verifica
+   a configuração histórica e reutiliza o seletor da Fase 1. Com o índice
+   selecionado, `preparar_dataset_entradas.preparar` identifica o modelo,
+   o tipo de aquisição e a execução nos campos `qa_meteo_modelo`,
+   `qa_meteo_aquisicao` e `qa_meteo_run_utc`. Sem seleção, ficam a `None`.
+   Estes campos servem para controlo e acompanham as previsões.
+2. **Fixar a amostra de treino.** `ajustar_pares(linhas, corte)` recebe
+   linhas com alvos históricos associados. `preparar_treino` seleciona
+   uma única vez os intervalos com entradas elegíveis e alvos completos
+   terminados e avaliados até ao corte. Os quatro ajustes partilham os
+   mesmos alvos, intervalos UTC, configuração, origem energética e corte.
+   Os dois Random Forest usam os mesmos hiperparâmetros. As constantes
+   são determinadas apenas no treino. O ajuste é recusado se ambos os
+   preditores meteorológicos forem constantes ou se nenhum preditor
+   de base variar.
+3. **Prever antes de associar os alvos.** `prever_pares(entradas, ajustes)`
+   exige entradas sem campos `alvo_*` e recusa sobreposições com o treino.
+   Uma falha meteorológica torna as duas variantes meteorológicas
+   indisponíveis para o intervalo. Os três métodos originais mantêm
+   a sua própria cobertura. Os limites UTC distinguem as horas repetidas
+   nos dias de mudança de hora legal.
+4. **Avaliar.** Só depois da previsão se associam os alvos de cada emissão.
+   `resumir_experiencia(emissoes)` recebe uma sequência de pares
+   `(resultado, alvos)`. Para avaliar os três métodos originais sem
+   depender de aquisições ECMWF, `resumir_referencia(emissoes)` recebe
+   pares com a saída de `produzir_previsoes` e os alvos correspondentes.
+   Ambos devolvem `global`, `por_hora_local` e `detalhes` por intervalo UTC.
+
+A emissão ocorre às 20h locais. Os cortes dos sensores e da meteorologia
+antecedem a emissão em cinco minutos. Só é elegível a aquisição automática
+`ecmwf_ifs` das 06h UTC do dia da emissão, disponível entre a emissão menos
+12 horas e o corte, inclusive. Ficam excluídas a seleção padrão, a
+meteorologia histórica, as recuperações com disponibilidade estimada
+e as aquisições tardias ou demasiado antigas. Exigem-se os dois valores
+finitos, nebulosidade entre 0 e 100% e radiação não negativa. Preservam-se
+os zeros e as lacunas, sem imputação. Cada comparação respeita um único
+nó, divisão e contexto físico e energético. O agregado do no5 fica de fora.
 
 #### Exportação horária para análise
 
@@ -594,7 +641,8 @@ e configuração histórica.
 
 Na Fase 2, os testes com dados sintéticos verificam as regras do
 baseline, a preparação do treino, a comparação dos três métodos,
-a geração, a persistência, a exportação e a conversão para JSON.
+as variantes meteorológicas, a geração, a persistência, a exportação
+e a conversão para JSON.
 Os testes de persistência e exportação simulam o Git em pastas temporárias.
 A verificação local das 168 previsões com o modelo recuperado é uma
 experiência separada.
@@ -622,6 +670,7 @@ elegíveis. A validação física dos sensores continua separada.
 | RF-IA-17 | 44 testes de seleção de leituras e 33 de preparação da energia disponível | Testes aprovados; cobertura recalculada após seleção |
 | RF-IA-18 | 29 testes do contexto, 24 das entradas e 29 da associação posterior | Caso integrado do no3 com 24 entradas e 24 alvos disponíveis |
 | RF-IA-19 | 21 testes da configuração histórica e verificações com no1, no2 e no3 | Configurações explicitamente verificadas; sem comprovação de calibração |
+| RF-IA-08, RF-IA-09, RF-IA-16, RF-IA-18 e RF-IA-19 | Passo 5 em `test_experiencia_meteorologia.py`, da seleção ECMWF e verificação da configuração à avaliação nos intervalos comuns | 46 testes sintéticos aprovados. O ganho em dados reais continua por medir |
 | RNF-IA-01 | `guardar_rf` limita os campos exportados e verifica a proteção do destino pelo Git | Testes de rejeição de destinos desprotegidos e de exclusão de históricos e alvos |
 | RNF-IA-02 | Preservação da entrada em `preparar` e `analisar`, criação exclusiva em `guardar_rf` e SHA-256 antes de `joblib.load` | Testes aprovados, incluindo recusa de sobrescrita e de ficheiro alterado antes da desserialização |
 | RNF-IA-03 | Repetibilidade do ajuste e validação das versões, configuração e ordem dos preditores em `carregar_rf` | Equivalência das 168 previsões após recuperação. Ambiente na secção 7 |
@@ -705,6 +754,13 @@ a Fase 2 reuniu 196 testes em 4,49 segundos e a suite completa
   Os quatro novos casos confirmam que uma recolha mais recente não
   substitui uma válida se faltar `selecao_modelo`, se o valor diferir
   de `padrao_da_api` ou se o pedido incluir `models` ou `run`.
+- Em 28/12/2026, os **46 testes específicos** do passo 5 passaram em
+  4,50 s. A suite completa confirmou **914 testes e 52 subtestes** em
+  12,66 s. Os 46 já integram os 914. Os casos cobrem os limites de
+  disponibilidade, as exclusões, os zeros, as mudanças de hora, as
+  duplicações UTC, a separação temporal, os ganhos de ambos os sinais
+  e a integração com a preparação da Fase 1. Os ajustes usaram apenas
+  dados sintéticos em memória.
 
 O [README](../README.md#comandos-de-teste) contém os comandos por módulo
 e por conjunto de testes. Para a suite completa com rastreio abreviado,
@@ -1459,9 +1515,10 @@ por meteorologia histórica.
 
 ### Seleção dos preditores e avaliação temporal
 
-O treino usa uma lista explícita de candidatos (`FEATURES_CANDIDATAS`),
+Por omissão, o treino usa a lista de candidatos `FEATURES_CANDIDATAS`,
 pela ordem `hora_local`, `energia_ultima_hora_mWh`,
-`energia_media_mesma_hora_mWh` e `n_horas_mesma_hora`. A seleção
+`energia_media_mesma_hora_mWh` e `n_horas_mesma_hora`. Os dois preditores
+meteorológicos só são autorizados por seleção explícita. A seleção
 de colunas com variação e a ordem resultante são fixadas no treino.
 Na previsão, cada estimador usa apenas os preditores selecionados.
 Uma coluna obrigatória em falta é um erro de estrutura. Um valor
@@ -1471,7 +1528,8 @@ o intervalo.
 As previsões precedem a associação dos alvos. O MAE em mWh é a média
 dos erros absolutos entre a previsão e o alvo horário. Cada método
 tem um MAE individual sobre os seus pares válidos. A comparação
-principal usa a interseção dos intervalos válidos dos três métodos.
+principal usa a interseção dos intervalos válidos dos três métodos
+de referência ou das cinco séries na experiência meteorológica.
 Sem pares no conjunto em causa, o respetivo MAE fica a `None`.
 
 As três medidas de cobertura usam como denominador o total de intervalos
@@ -1481,7 +1539,7 @@ previstos no calendário do período analisado.
 |---|---|---|
 | Cobertura das previsões | `cobertura_previsoes` | Previsões disponíveis do método, mesmo sem alvo válido |
 | Cobertura da avaliação | `cobertura_avaliacao` | Pares válidos de previsão e alvo do método |
-| Cobertura comum | `cobertura_comum` | Intervalos com pares válidos nos três métodos |
+| Cobertura comum | `cobertura_comum` | Intervalos com pares válidos em todas as séries comparadas |
 
 Uma previsão disponível sem alvo completo conta para a primeira medida
 e fica fora do MAE. É possível prever todas as horas e avaliar apenas
@@ -1491,6 +1549,19 @@ A cobertura energética do histórico mede tempo integrado e é calculada
 separadamente. Na avaliação experimental, as previsões negativas finitas
 mantêm o seu valor no cálculo do erro quando o alvo é válido. Registam-se
 o mínimo previsto, os negativos e os motivos das exclusões.
+
+No passo 5, o MAE global usa diretamente os erros dos intervalos
+válidos. Cada hora local tem também o seu próprio resumo. A hora
+repetida contribui com dois intervalos distintos. Os ganhos em mWh
+usam sempre os MAE da mesma interseção, global ou da hora em causa.
+
+- `ganho_vs_baseline_mWh` é o MAE do baseline menos o MAE do método.
+- `ganho_meteorologia_mWh` é o MAE sem meteorologia menos o MAE com
+  meteorologia, separadamente para a Regressão Linear e o Random Forest.
+
+Um ganho positivo indica redução do erro. Sem intervalos comuns,
+os MAE comuns e os ganhos ficam a `None`. Os MAE individuais continuam
+a usar os pares válidos de cada série.
 
 ### Seleção experimental e recuperação do modelo
 
@@ -1851,12 +1922,10 @@ como testes inéditos.
 
 ### Trabalho posterior da Fase 2
 
-1. Validar as recolhas meteorológicas diárias e a sua cobertura.
-   Preparar uma experiência separada do modelo v1 com a Regressão
-   Linear e o Random Forest, com e sem nebulosidade e radiação de
-   onda curta. Manter as mesmas janelas temporais e comparar os métodos
-   com o baseline nas horas comuns. Registar o MAE global e por hora
-   local, a cobertura e as exclusões. Reservar dias inéditos para teste.
+1. Validar o formato e a cobertura das recolhas automáticas ECMWF
+   reais. Reservar dias inéditos para avaliar a experiência do passo 5
+   com dados reais, mantendo o modelo v1 separado. Registar a cobertura,
+   as exclusões, o MAE e os ganhos globais e por hora local.
 2. Avaliar a generalização com novos períodos de teste e outras
    instalações, respeitando a configuração e o âmbito elétrico de cada nó.
 3. Numa experiência posterior, estudar a presença histórica como a duração
