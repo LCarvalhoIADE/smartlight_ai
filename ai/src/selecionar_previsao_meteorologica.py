@@ -75,6 +75,47 @@ def validar_limites(margem_minutos, idade_maxima_horas):
     return margem, idade
 
 
+SINGLE_RUNS = "https://single-runs-api.open-meteo.com/v1/forecast"
+
+
+def _validar_ecmwf(aquisicao, pedido, dia_alvo, fim, iniciado, concluido):
+    """Confere a execução das 06h UTC e identifica o arquivo retrospetivo."""
+    run = datetime.combine(dia_alvo - timedelta(days=1), time(6), tzinfo=fim.tzinfo)
+    if (
+        aquisicao.get("fonte") != "Open-Meteo Single Runs API"
+        or aquisicao.get("selecao_modelo") != "ecmwf_ifs"
+        or pedido.get("models") != "ecmwf_ifs"
+        or ler_instante(aquisicao.get("run_modelo_utc")) != run
+        or pedido.get("run") != run.strftime("%Y-%m-%dT%H:%M")
+    ):
+        raise ValueError("Modelo ou execução ECMWF incompatível.")
+
+    # O último instante é necessário para a precipitação e a radiação.
+    horas = pedido.get("forecast_hours")
+    if (
+        type(horas) is not int
+        or horas != (fim - run) // timedelta(hours=1) + 1
+        or "start_hour" in pedido or "end_hour" in pedido
+    ):
+        raise ValueError("Horizonte ECMWF incompatível.")
+
+    if "atraso_assumido_horas" in aquisicao:
+        # Nos ficheiros recuperados, os três relógios foram simulados.
+        if (
+            aquisicao["atraso_assumido_horas"] != 8
+            or iniciado != concluido or concluido != run + timedelta(hours=8)
+        ):
+            raise ValueError("Disponibilidade estimada incoerente.")
+        return True
+
+    if (
+        aquisicao.get("tipo_aquisicao") != "automatica"
+        or iniciado < run or iniciado >= concluido
+    ):
+        raise ValueError("Falta identificar uma consulta automática real.")
+    return False
+
+
 def validar_candidato(
     documento,
     no,
@@ -83,9 +124,10 @@ def validar_candidato(
     fim,
     limite_inferior,
     limite_superior,
+    *, ecmwf=False,
 ):
     """
-    Valida uma aquisição e devolve o instante de disponibilidade.
+    Devolve a disponibilidade real ou None para o arquivo validado.
 
     Uma aquisição inválida nunca é corrigida ou completada neste módulo.
     """
@@ -113,7 +155,10 @@ def validar_candidato(
     if aquisicao.get("tipo") != "previsao_meteorologica":
         raise ValueError("A fonte não é uma previsão meteorológica.")
 
-    if aquisicao.get("endpoint") != ENDPOINT:
+    endpoint = SINGLE_RUNS if ecmwf else ENDPOINT
+    if aquisicao.get("endpoint") != endpoint or (
+        not ecmwf and "atraso_assumido_horas" in aquisicao
+    ):
         raise ValueError("Endpoint de previsão incompatível.")
 
     if aquisicao.get("data_alvo_local") != dia_alvo.isoformat():
@@ -165,7 +210,18 @@ def validar_candidato(
     if parametros.get("timezone") != "GMT":
         raise ValueError("O pedido meteorológico não está em GMT.")
 
-    if (
+    recuperada = False
+    if ecmwf:
+        recuperada = _validar_ecmwf(
+            aquisicao, parametros, dia_alvo, fim, iniciado, concluido
+        )
+    elif (
+        aquisicao.get("selecao_modelo") != "padrao_da_api"
+        or "models" in parametros
+        or "run" in parametros
+    ):
+        raise ValueError("Pedido incompatível com a seleção padrão.")
+    elif (
         parametros.get("start_hour")
         != inicio.strftime("%Y-%m-%dT%H:%M")
         or parametros.get("end_hour")
@@ -219,7 +275,7 @@ def validar_candidato(
                     f"Valor meteorológico necessário ausente: {campo}."
                 )
 
-    return disponivel
+    return None if recuperada else disponivel
 
 
 def selecionar(
@@ -229,9 +285,11 @@ def selecionar(
     emissao,
     margem_minutos=5,
     idade_maxima_horas=12,
+    *, ecmwf=False,
 ):
     """
-    Seleciona sem alterar a entrada.
+    Seleciona sem alterar a entrada. Com ecmwf=True aceita apenas
+    Single Runs das 06h. Recuperações são diagnosticadas à parte.
 
     documentos: lista de envelopes de aquisição meteorológica.
     emissao: datetime com fuso explícito.
@@ -259,6 +317,9 @@ def selecionar(
 
     dia_alvo, inicio, fim = planear_periodo(no["fuso"], emissao)
 
+    if not isinstance(ecmwf, bool):
+        raise ValueError("ecmwf deve ser booleano.")
+    retrospetivas = []
     elegiveis = []
     rejeitadas = []
 
@@ -272,6 +333,7 @@ def selecionar(
                 fim,
                 limite_inferior,
                 limite_superior,
+                ecmwf=ecmwf,
             )
         except ValueError as erro:
             rejeitadas.append({
@@ -279,7 +341,15 @@ def selecionar(
                 "motivo": str(erro),
             })
         else:
-            elegiveis.append((disponivel, indice))
+            if disponivel is None:
+                dados = documento["aquisicao"]
+                retrospetivas.append({
+                    "indice": indice,
+                    "run_modelo_utc": dados["run_modelo_utc"],
+                    "disponibilidade_estimada_utc": dados["disponivel_desde_utc"],
+                })
+            else:
+                elegiveis.append((disponivel, indice))
 
     # Em caso de empate, mantém a primeira aquisição na lista.
     # A escolha é previsível para a mesma ordem de entrada.
@@ -293,6 +363,7 @@ def selecionar(
         estado = "indisponivel"
 
     return {
+        **({"retrospetivas": retrospetivas} if ecmwf else {}),
         "estado": estado,
         "no_id": no_esperado,
         "emissao_utc": emissao.isoformat(),
@@ -334,6 +405,7 @@ def main():
     )
     parser.add_argument("--margem-minutos", type=float, default=5)
     parser.add_argument("--idade-maxima-horas", type=float, default=12)
+    parser.add_argument("--ecmwf", action="store_true", help="Só ECMWF IFS das 06h UTC.")
     opcoes = parser.parse_args()
 
     try:
@@ -368,6 +440,7 @@ def main():
             emissao,
             margem_minutos=opcoes.margem_minutos,
             idade_maxima_horas=opcoes.idade_maxima_horas,
+            ecmwf=opcoes.ecmwf,
         )
 
     except (ValueError, OSError) as erro:
@@ -383,6 +456,10 @@ def main():
     )
     print(f"Aquisições analisadas: {resultado['total']}")
     print(f"Aquisições elegíveis: {resultado['elegiveis']}")
+
+    for item in resultado.get("retrospetivas", []):
+        caminho = opcoes.previsoes[item["indice"]]
+        print(f"Apenas retrospetiva: {caminho.name} | hora estimada, sem uso diário.")
 
     for rejeitada in resultado["rejeitadas"]:
         caminho = opcoes.previsoes[rejeitada["indice"]]
