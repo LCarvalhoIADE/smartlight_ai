@@ -31,7 +31,7 @@ from ai.src.previsao.baseline import prever_baseline
 
 from ai.src.previsao.treinar_modelos import (
     CAMPOS_CONTEXTO,
-    FEATURES_CANDIDATAS,
+    FEATURES_AUTORIZADAS,
     TARGET,
 )
 
@@ -184,7 +184,7 @@ def _validar_treino(treino, nome, linhas):
     if len(features) != len(set(features)):
         raise ValueError("Features de treino duplicadas.")
 
-    if any(campo not in FEATURES_CANDIDATAS for campo in features):
+    if any(campo not in FEATURES_AUTORIZADAS for campo in features):
         raise ValueError("Feature de treino não autorizada.")
 
     nomes_modelo = getattr(modelo, "feature_names_in_", None)
@@ -242,7 +242,7 @@ def _validar_treino(treino, nome, linhas):
 # ============================================================
 
 
-def _prever_modelo(treino, nome, linhas):
+def _prever_modelo(treino, nome, linhas, *, motivo_exclusao=None):
     """
     Aplica um modelo ajustado sem consultar os alvos futuros.
 
@@ -268,6 +268,12 @@ def _prever_modelo(treino, nome, linhas):
 
         previsoes.append(previsao)
 
+        if motivo_exclusao is not None:
+            motivo = motivo_exclusao(linha)
+            if motivo is not None:
+                previsao["motivo"] = motivo
+                continue
+
         # A ausência de uma coluna selecionada indica
         # incompatibilidade na estrutura do dataset.
         for campo in features:
@@ -292,7 +298,10 @@ def _prever_modelo(treino, nome, linhas):
             previsao["motivo"] = "feature_invalida"
             continue
 
-        if any(valor < 0 for valor in valores.values()):
+        if (
+            any(valor < 0 for valor in valores.values())
+            or valores.get("meteo_cloud_cover", 0) > 100
+        ):
             previsao["motivo"] = "feature_invalida"
             continue
 
@@ -738,6 +747,50 @@ def _avaliar_intervalos(resultado, alvos, metodos):
     return detalhes, alvos_validos, erros, valores, exclusoes
 
 
+def _metricas_metodo(total, energias, erros_individuais, comuns, exclusoes):
+    """Calcula os indicadores de um método diretamente sobre os intervalos."""
+    negativos = {
+        chave: energia
+        for chave, energia in energias.items()
+        if energia < 0
+    }
+
+    mae_individual = (
+        mean(erros_individuais.values())
+        if erros_individuais else None
+    )
+
+    mae_comum = (
+        mean(
+            erros_individuais[chave]
+            for chave in sorted(comuns)
+        )
+        if comuns else None
+    )
+
+    return {
+        "previsoes_disponiveis": len(energias),
+        "previsoes_indisponiveis": total - len(energias),
+        "cobertura_previsoes": len(energias) / total,
+        "pares_validos": len(erros_individuais),
+        "pares_excluidos": total - len(erros_individuais),
+        "cobertura_avaliacao": len(erros_individuais) / total,
+        "mae_individual_mWh": mae_individual,
+        "mae_comum_mWh": mae_comum,
+        "previsoes_negativas": len(negativos),
+        "negativas_incluidas_mae_individual": (
+            len(set(negativos) & set(erros_individuais))
+        ),
+        "negativas_incluidas_mae_comum": (
+            len(set(negativos) & comuns)
+        ),
+        "minimo_previsto_mWh": (
+            min(energias.values()) if energias else None
+        ),
+        "motivos_exclusao": dict(exclusoes),
+    }
+
+
 def avaliar_modelos(resultado, alvos):
     """
     Avalia as previsões através do erro absoluto médio.
@@ -769,50 +822,9 @@ def avaliar_modelos(resultado, alvos):
     metricas = {}
 
     for nome in METODOS:
-
-        energias = valores[nome]
-        erros_individuais = erros[nome]
-
-        negativos = {
-            chave: energia
-            for chave, energia in energias.items()
-            if energia < 0
-        }
-
-        mae_individual = (
-            mean(erros_individuais.values())
-            if erros_individuais else None
+        metricas[nome] = _metricas_metodo(
+            total, valores[nome], erros[nome], comuns, exclusoes[nome]
         )
-
-        mae_comum = (
-            mean(
-                erros_individuais[chave]
-                for chave in sorted(comuns)
-            )
-            if comuns else None
-        )
-
-        metricas[nome] = {
-            "previsoes_disponiveis": len(energias),
-            "previsoes_indisponiveis": total - len(energias),
-            "cobertura_previsoes": len(energias) / total,
-            "pares_validos": len(erros_individuais),
-            "pares_excluidos": total - len(erros_individuais),
-            "cobertura_avaliacao": len(erros_individuais) / total,
-            "mae_individual_mWh": mae_individual,
-            "mae_comum_mWh": mae_comum,
-            "previsoes_negativas": len(negativos),
-            "negativas_incluidas_mae_individual": (
-                len(set(negativos) & set(erros_individuais))
-            ),
-            "negativas_incluidas_mae_comum": (
-                len(set(negativos) & comuns)
-            ),
-            "minimo_previsto_mWh": (
-                min(energias.values()) if energias else None
-            ),
-            "motivos_exclusao": dict(exclusoes[nome]),
-        }
 
     # Identifica explicitamente os intervalos que ficaram
     # fora da comparação principal e os respetivos motivos.

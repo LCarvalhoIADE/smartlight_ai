@@ -350,3 +350,120 @@ def test_idade_contada_ate_emissao(historico, emissao):
 
     assert resultado["selecionada"] is None
     assert "antiga" in resultado["rejeitadas"][0]["motivo"]
+
+
+@pytest.mark.parametrize("alterar", [
+    lambda a: a.pop("selecao_modelo"),
+    lambda a: a.update(selecao_modelo="ecmwf_ifs"),
+    lambda a: a["parametros"].update(models="ecmwf_ifs"),
+    lambda a: a["parametros"].update(run="2026-11-16T06:00"),
+], ids=["sem-selecao", "outro-modelo", "models", "run"])
+def test_padrao_recusa_pedido_incoerente(historico, emissao, alterar):
+    valida = criar_aquisicao(historico, emissao.replace(hour=17))
+    recente = criar_aquisicao(historico, emissao.replace(hour=18))
+    alterar(recente["aquisicao"])
+    documentos = [valida, recente]
+    antes = deepcopy(documentos)
+
+    r = executar_selecao(documentos, historico, emissao)
+
+    assert r["selecionada"] == valida
+    assert r["elegiveis"] == 1
+    assert [item["indice"] for item in r["rejeitadas"]] == [1]
+    assert documentos == antes
+
+
+# Execuções ECMWF sintéticas, sem alterar a recolha diária.
+def criar_ecmwf(historico, emissao, *, arquivo=False):
+    run = emissao.astimezone(timezone.utc).replace(hour=6, minute=0)
+    fim = run + timedelta(hours=8) if arquivo else emissao - timedelta(minutes=5)
+    doc = criar_aquisicao(historico, fim)
+    a = doc["aquisicao"]
+    a.update(fonte="Open-Meteo Single Runs API", selecao_modelo="ecmwf_ifs",
+             endpoint="https://single-runs-api.open-meteo.com/v1/forecast",
+             run_modelo_utc=run.isoformat())
+    pedido = a["parametros"]
+    del pedido["start_hour"], pedido["end_hour"]
+    ultimo = datetime.fromisoformat(a["fim_alvo_exclusivo_utc"])
+    pedido.update(models="ecmwf_ifs", run=run.strftime("%Y-%m-%dT%H:%M"),
+                  forecast_hours=(ultimo - run) // timedelta(hours=1) + 1)
+    if arquivo:
+        a.update(atraso_assumido_horas=8, inicio_consulta_utc=fim.isoformat())
+    else:
+        a["tipo_aquisicao"] = "automatica"
+    return doc
+
+
+def test_ecmwf_separa_fontes_e_preserva_originais(historico, emissao):
+    diaria = criar_ecmwf(historico, emissao)
+    arquivo = criar_ecmwf(historico, emissao, arquivo=True)
+    padrao = criar_aquisicao(historico, emissao.replace(hour=17))
+    docs = [arquivo, padrao, diaria]
+    antes = deepcopy(docs)
+    antigo = executar_selecao(docs, historico, emissao)
+    novo = executar_selecao(docs, historico, emissao, ecmwf=True)
+    assert antigo["selecionada"] == padrao and "retrospetivas" not in antigo
+    assert novo["selecionada"] == diaria and novo["elegiveis"] == 1
+    assert novo["retrospetivas"] == [{
+        "indice": 0, "run_modelo_utc": "2026-11-16T06:00:00+00:00",
+        "disponibilidade_estimada_utc": "2026-11-16T14:00:00+00:00",
+    }]
+    assert docs == antes
+
+
+@pytest.mark.parametrize("fuso", ["Europe/Lisbon", "Europe/Zurich"])
+@pytest.mark.parametrize("mes,dia,n", [(3,28,23), (10,24,25)])
+def test_ecmwf_mudanca_hora(historico, fuso, mes, dia, n):
+    historico["no"]["fuso"] = fuso
+    emissao = datetime(2026, mes, dia, 20, tzinfo=ZoneInfo(fuso))
+    doc = criar_ecmwf(historico, emissao)
+    r = executar_selecao([doc], historico, emissao, ecmwf=True)
+    assert r["selecionada"]["aquisicao"]["instantes_recebidos"] == n + 1
+
+
+@pytest.mark.parametrize("arquivo,campo,valor", [
+    (True, "atraso_assumido_horas", 6),
+    (True, "inicio_consulta_utc", "2026-11-16T13:59:59Z"),
+    (False, "tipo_aquisicao", None),
+    (False, "inicio_consulta_utc", "2026-11-16T05:59:59Z"),
+    (False, "selecao_modelo", "padrao_da_api"),
+    (False, "run_modelo_utc", "2026-11-15T06:00:00Z"),
+    (False, "models", "ecmwf_ifs025"),
+    (False, "run", "2026-11-16T12:00"),
+    (False, "forecast_hours", 42),
+    (False, "forecast_hours", True),
+    (False, "end_hour", "2026-11-18T00:00"),
+    (False, "tardia", "2026-11-16T19:55:01Z"),
+    (False, "nulo", None),
+])
+def test_ecmwf_recusa_incoerencias(historico, emissao, arquivo, campo, valor):
+    doc = criar_ecmwf(historico, emissao, arquivo=arquivo)
+    a = doc["aquisicao"]
+    if campo == "tardia":
+        a["fim_consulta_utc"] = a["disponivel_desde_utc"] = valor
+    elif campo == "nulo":
+        doc["meteorologia"]["hourly"]["shortwave_radiation"][-1] = None
+    elif campo in ("models", "run", "forecast_hours", "end_hour"):
+        a["parametros"][campo] = valor
+    else:
+        a[campo] = valor
+    r = executar_selecao([doc], historico, emissao, ecmwf=True)
+    assert r["selecionada"] is None and not r["retrospetivas"]
+    assert len(r["rejeitadas"]) == 1
+
+
+@pytest.mark.parametrize("arquivo", [True, False])
+def test_ecmwf_arquivo_nao_entra_no_dataset_diario(arquivo):
+    from ai.src.preparar_dataset_entradas import preparar
+    from ai.tests.test_preparar_contexto_emissao import criar_caso
+
+    hist, emissao = criar_caso()
+    doc = criar_ecmwf(hist, emissao, arquivo=arquivo)
+    lote = preparar(hist, [doc], "no_teste", "sala", "2026-11-17",
+                    metodo="corrente", tensao_v=3.3, ecmwf=True)
+    linhas = lote["linhas"]
+    assert len(linhas) == 24
+    for linha in linhas:
+        assert (linha["meteo_disponivel_desde_utc"] is None) is arquivo
+        assert linha["meteo_precipitation"] == (None if arquivo else 0)
+        assert linha["estado_meteorologia"] == ("indisponivel" if arquivo else "disponivel")

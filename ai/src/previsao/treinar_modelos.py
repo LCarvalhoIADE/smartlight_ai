@@ -39,6 +39,11 @@ FEATURES_CANDIDATAS = (
     "n_horas_mesma_hora",
 )
 
+# A meteorologia exige seleção explícita. Os valores por omissão
+# e a ordem dos preditores dos ensaios anteriores mantêm-se.
+FEATURES_METEO = ("meteo_cloud_cover", "meteo_shortwave_radiation")
+FEATURES_AUTORIZADAS = FEATURES_CANDIDATAS + FEATURES_METEO
+
 TARGET = "alvo_energia_mWh"
 
 
@@ -175,7 +180,7 @@ def _validar_features(features):
         raise ValueError("Existem features duplicadas.")
 
     for campo in features:
-        if campo not in FEATURES_CANDIDATAS:
+        if campo not in FEATURES_AUTORIZADAS:
             raise ValueError(
                 f"Feature não autorizada: {campo}."
             )
@@ -192,6 +197,8 @@ def preparar_treino(
     linhas,
     corte_treino,
     features=FEATURES_CANDIDATAS,
+    *,
+    motivo_exclusao=None,
 ):
     """
     Prepara os preditores e o target para treino.
@@ -207,6 +214,10 @@ def preparar_treino(
 
     features:
         Conjunto de preditores autorizados.
+
+    motivo_exclusao:
+        Regra adicional da experiência, aplicada apenas depois de
+        verificar a disponibilidade temporal e a qualidade do alvo.
 
     Retorno
     -------
@@ -312,6 +323,12 @@ def preparar_treino(
         if not _numero_valido(energia) or energia < 0:
             raise ValueError("Energia alvo inválida.")
 
+        if motivo_exclusao is not None:
+            motivo = motivo_exclusao(linha)
+            if motivo is not None:
+                exclusoes[motivo] += 1
+                continue
+
         valores = {}
 
         for campo in features:
@@ -338,6 +355,9 @@ def preparar_treino(
                 raise ValueError(
                     f"Feature com valor negativo: {campo}."
                 )
+
+        if valores.get("meteo_cloud_cover", 0) > 100:
+            raise ValueError("Nebulosidade fora do intervalo de 0 a 100%.")
 
         if "hora_local" in valores:
             hora = valores["hora_local"]
@@ -446,6 +466,11 @@ def treinar_regressao_linear(
         features,
     )
 
+    return _ajustar_regressao_linear(treino)
+
+
+def _ajustar_regressao_linear(treino):
+    """Ajusta a regressão à matriz já selecionada no treino."""
     X = treino["X"]
     y = treino["y"]
 
@@ -546,6 +571,11 @@ def treinar_random_forest(
         features=features,
     )
 
+    return _ajustar_random_forest(treino)
+
+
+def _ajustar_random_forest(treino):
+    """Usa a mesma configuração em todas as variantes da experiência."""
     X = treino["X"]
     y = treino["y"]
 
