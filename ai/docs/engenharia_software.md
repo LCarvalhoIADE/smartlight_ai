@@ -10,7 +10,8 @@ no no1 usou apenas a hora local e o histórico energético.
 Responsável pela IA: Diego Silva.
 
 Esta componente inclui a preparação dos dados, o treino, a avaliação,
-a persistência do Random Forest, a geração local e a exportação horária.
+a persistência do Random Forest, a geração local, a exportação horária
+e a conversão para JSON.
 A integração das previsões está pendente. O servidor, a base de dados
 e o dashboard permanecem sob responsabilidade dos respetivos elementos
 do grupo.
@@ -39,7 +40,7 @@ aquisição, validação, preparação energética, meteorologia,
 disponibilidade temporal, configurações históricas, preparação
 das entradas e associação posterior dos alvos.
 
-Em **26/12/2026**, a **Fase 2 está em desenvolvimento**. Ao primeiro
+Em **28/12/2026**, a **Fase 2 está em desenvolvimento**. Ao primeiro
 ensaio técnico do baseline histórico, da Regressão Linear e do Random
 Forest seguiu-se uma avaliação temporal com várias emissões da sala do
 no1. A secção 5 distingue as validações V1 e V2, a seleção experimental
@@ -74,7 +75,7 @@ individual da sala onde o valor é transportado.
 | RF-IA-13 | Validar o histórico da API e apresentar intervalos, cobertura temporal e informação de receção por divisão | Implementado; compatível com históricos antigos sem recebido_ts |
 | RF-IA-14 | Estimar energia por PWM, com potência de referência explícita por divisão | Implementado; resultados identificados como estimativas |
 | RF-IA-15 | Selecionar alvos horários com energia válida e cobertura completa | Implementado para corrente medida com tensão assumida e estimativa por PWM |
-| RF-IA-16 | Selecionar previsões meteorológicas do mesmo nó e dia alvo, disponíveis antes do corte | Implementado; sem substituição por meteorologia histórica |
+| RF-IA-16 | Selecionar previsões meteorológicas do mesmo nó e dia alvo, disponíveis antes do corte | Seleção padrão verificada. Modo ECMWF opcional com separação das recuperações. Falta validar uma recolha automática ECMWF real |
 | RF-IA-17 | Selecionar leituras históricas disponíveis na emissão e recalcular a energia respeitando as lacunas | Implementado |
 | RF-IA-18 | Preparar entradas por hora futura e associar alvos apenas posteriormente | Implementado; caso integrado verificado no no3 |
 | RF-IA-19 | Verificar a configuração histórica aplicável aos pontos utilizados | Implementado para configurações explicitamente fornecidas |
@@ -326,13 +327,33 @@ As origens energéticas são identificadas por:
 Os alinhamentos temporais das variáveis meteorológicas continuam
 a respeitar o significado dos timestamps da fonte.
 
-O seletor aceitou `automatica_no1.json` para a emissão de 22/12/2026
+No modo padrão, o seletor aceitou `automatica_no1.json` da Forecast
+API (`padrao_da_api`) para a emissão de 22/12/2026
 às 20h UTC e o dia-alvo 23/12 em `Europe/Lisbon`. A disponibilidade
 declarada às 17:30:03.447177 UTC ficou dentro da janela de 08h00 a
 19h55 UTC. Foram aceites 25 instantes para 24 intervalos. Uma amostra
-não comprova a continuidade diária. A disponibilidade histórica dos
-ficheiros da Single Runs API continua por verificar. O Random Forest
-mantém as duas variáveis originais sem meteorologia.
+não comprova a continuidade diária.
+
+Com `--ecmwf`, o seletor verifica a execução `ecmwf_ifs` das 06h UTC
+do dia anterior ao dia-alvo na Single Runs API. Verifica também o
+horizonte até à meia-noite final, necessária para a precipitação e a
+radiação da última hora. Em Python, `ecmwf=True` propaga a opção de
+`preparar` para `associar` e `selecionar`, sem misturar as duas fontes.
+
+- **Recuperação.** Em `recuperado_no1.json`, a execução de 10/12/2026
+  às 06h UTC destinava-se a 11/12. O atraso assumido de oito horas
+  explica as 14h UTC nos campos de consulta e disponibilidade. O seletor
+  regista a amostra em `retrospetivas` e exclui-a das aquisições elegíveis.
+- **Recolha diária ECMWF.** O formato provisório exige
+  `tipo_aquisicao="automatica"`, início e fim reais da consulta, sem
+  `atraso_assumido_horas`. A disponibilidade coincide com o fim da
+  consulta e deve respeitar a janela de elegibilidade. Os testes usam
+  dados sintéticos. Falta confrontar o formato com uma recolha real.
+
+Segundo o planeamento do grupo de 18/12/2026, só as previsões guardadas
+na recolha diária e disponíveis até ao corte entram na experiência com
+meteorologia. O gerador do Random Forest v1 mantém os dois preditores
+originais. A opção do seletor não altera o modelo nem a aquisição.
 
 #### Disponibilidade das entradas históricas
 
@@ -414,10 +435,10 @@ como variável validada do no5.
 
 ### Previsão e avaliação na Fase 2
 
-Os cinco módulos de `ai/src/previsao/` expõem funções Python.
-O gerador aceita comandos no terminal. A Fase 1 fornece entradas verificadas
-sem alvos futuros para a previsão e linhas com alvos já associados
-para o treino. O cálculo decorre em memória. Apenas `persistencia.py`
+Os seis módulos de `ai/src/previsao/` expõem funções Python. O gerador
+e o conversor também aceitam comandos no terminal. A Fase 1 fornece
+entradas verificadas sem alvos futuros para a previsão e linhas com alvos
+associados para o treino. O cálculo decorre em memória. Apenas `persistencia.py`
 grava e recupera o Random Forest local. A aquisição e o envio de
 previsões à API ficam fora destes módulos.
 
@@ -573,9 +594,10 @@ e configuração histórica.
 
 Na Fase 2, os testes com dados sintéticos verificam as regras do
 baseline, a preparação do treino, a comparação dos três métodos,
-a geração, a persistência e a exportação. Os testes de persistência e
-exportação simulam o Git em pastas temporárias. A verificação local das
-168 previsões com o modelo recuperado é uma experiência separada.
+a geração, a persistência, a exportação e a conversão para JSON.
+Os testes de persistência e exportação simulam o Git em pastas temporárias.
+A verificação local das 168 previsões com o modelo recuperado é uma
+experiência separada.
 A avaliação retrospetiva com dados reais mede o erro nos intervalos
 elegíveis. A validação física dos sensores continua separada.
 
@@ -590,13 +612,13 @@ elegíveis. A validação física dos sensores continua separada.
 | RF-IA-07 | 31 testes de preparação, 15 de cruzamento inicial, 29 de aquisição histórica e 24 de cruzamento com alvos | Testes aprovados; cruzamentos históricos reais demonstrados no no1 e no3 |
 | RF-IA-08 | `prever_baseline`, preparação comum em `treinar_modelos.py` e comparação por emissão em `produzir_previsoes` | Baseline verificado no no3. Primeiro ensaio do no1 e escolha do candidato após V1 e V2 |
 | RF-IA-09 | `avaliar_modelos` distingue previsões disponíveis, pares válidos, intervalos comuns e previsões negativas | 24 intervalos comuns por dia no primeiro ensaio. MAE do Random Forest no teste final de dezembro registado abaixo |
-| RF-IA-10 | Envio de previsões à API | Integração pendente |
+| RF-IA-10 | Conversão local e envio de previsões à API | Conversão verificada. Acordo e envio pendentes |
 | RF-IA-11 | 37 testes do módulo energético, incluindo integração, proteção da exportação e âmbito total | Execução real com no1 e verificação do recorte agregado do no5; calibração não comprovada |
 | RF-IA-12 | 22 casos automáticos de aquisição e execução real com 5 734 leituras em seis páginas | Testes aprovados e JSON guardado |
 | RF-IA-13 | 36 testes de validação, incluindo recebido_ts, e execução com históricos reais | Testes aprovados; históricos antigos permanecem com disponibilidade desconhecida |
 | RF-IA-14 | 19 testes de estimativa por PWM e execução com dados do no3 | Testes aprovados; potência assumida, sem calibração individual |
 | RF-IA-15 | 38 testes de preparação do alvo e seis de análise da cobertura | Seleção verificada com energia baseada em corrente e estimativa por PWM |
-| RF-IA-16 | 28 testes de aquisição de previsões e 40 de seleção | Aquisição tardia rejeitada e aquisição elegível selecionada no caso real do no3 |
+| RF-IA-16 | 28 testes de aquisição e 64 de seleção, incluindo 20 casos ECMWF | Caso real do no3. No no1, seleção da recolha padrão de 22/12 e exclusão da recuperação de 10/12 do uso diário |
 | RF-IA-17 | 44 testes de seleção de leituras e 33 de preparação da energia disponível | Testes aprovados; cobertura recalculada após seleção |
 | RF-IA-18 | 29 testes do contexto, 24 das entradas e 29 da associação posterior | Caso integrado do no3 com 24 entradas e 24 alvos disponíveis |
 | RF-IA-19 | 21 testes da configuração histórica e verificações com no1, no2 e no3 | Configurações explicitamente verificadas; sem comprovação de calibração |
@@ -607,6 +629,8 @@ elegíveis. A validação física dos sensores continua separada.
 | RNF-IA-06 | `preparar_treino` aplica o corte, `produzir_previsoes` rejeita alvos futuros e sobreposições e `persistencia.py` valida os intervalos de treino | Protocolo inicial na secção 10 e teste automático de rejeição de um intervalo da semana reservada de dezembro |
 
 ### Testes automáticos da Fase 1
+
+As contagens seguintes referem-se ao encerramento de 02/12/2026.
 
 - 27 de importação TSV.
 - 16 no ficheiro de preparação.
@@ -668,6 +692,19 @@ a Fase 2 reuniu 196 testes em 4,49 segundos e a suite completa
   e a recusa de sobrescrita e de destinos desprotegidos.
 - A suite completa teve **812 testes e 52 subtestes aprovados** em
   13,77 s. Os 58 testes de avaliação e exportação integram os 812.
+- Em 27/12/2026, numa cópia de trabalho isolada, passaram os 60 testes
+  do seletor, 29 do contexto e 24 das entradas, num total de **113**.
+  Os 20 novos casos sintéticos incluem a separação de fontes, a
+  preservação dos originais, dias de 23 e 25 horas, dados tardios,
+  metadados incoerentes e a exclusão de recuperações das entradas diárias.
+- Após as alterações meteorológicas, passaram 832 testes e 52 subtestes.
+  Em 28/12/2026, a execução local confirmou **864 testes e 52 subtestes**.
+  Os 32 testes de `test_converter_previsoes.py` verificam o calendário,
+  os zeros, as indisponibilidades, a conversão e a rejeição de incoerências.
+- Após a correção do modo padrão, passaram **868 testes e 52 subtestes**.
+  Os quatro novos casos confirmam que uma recolha mais recente não
+  substitui uma válida se faltar `selecao_modelo`, se o valor diferir
+  de `padrao_da_api` ou se o pedido incluir `models` ou `run`.
 
 O [README](../README.md#comandos-de-teste) contém os comandos por módulo
 e por conjunto de testes. Para a suite completa com rastreio abreviado,
@@ -1269,13 +1306,22 @@ têm limites temporais distintos.
 
 #### Validações temporais V1 e V2
 
-| Etapa | Papel na experiência |
-|---|---|
-| Validação temporal V1 | Primeira validação com o histórico ampliado, distinta da validação de 05/11 do primeiro ensaio |
-| Validação temporal V2 | Segunda validação temporal, anterior à escolha do candidato e à avaliação da semana reservada |
+O relatório de 17/12/2026 regista duas validações anteriores à escolha
+do candidato. A V1 é distinta da validação de 05/11 do primeiro ensaio.
+As datas referem-se a 2026. O corte do ajuste foi às 19h55 UTC.
 
-Ficam por registar, separadamente para V1 e V2, os períodos de treino
-e validação, as coberturas e o MAE por método.
+| Etapa | Dias-alvo de treino | Corte | Dias-alvo de validação | Pares comuns / horas previstas | Cobertura comum |
+|---|---|---|---|---:|---:|
+| V1 | 03/11 a 20/11 | 21/11 | 22/11 a 28/11 | 167 / 168 | 99,40% |
+| V2 | 03/11 a 27/11 | 28/11 | 29/11 a 05/12 | 166 / 168 | 98,81% |
+
+O MAE em mWh foi calculado nos intervalos comuns aos três métodos.
+Uma hora da V1 e duas da V2 ficaram de fora por cobertura parcial.
+
+| Etapa | Baseline | Regressão Linear | Random Forest |
+|---|---:|---:|---:|
+| V1 | 1,92668879 | 1,53893405 | **1,39854885** |
+| V2 | 2,58860022 | 1,92191151 | **1,85507432** |
 
 #### Escolha do candidato antes do teste
 
@@ -1301,10 +1347,12 @@ seguinte corresponde ao perfil exigido por `persistencia.py`.
 
 #### Teste reservado de 07 a 13/12/2026
 
-O Diego comunicou um **MAE preditivo de 2,28570113 mWh** para o
-Random Forest no teste final. O cálculo compara as previsões com
-os alvos energéticos válidos. Desde a conclusão deste teste, os sete
-dias constituem um período já observado.
+Cada método produziu 168 previsões. Seis horas com cobertura parcial
+ficaram fora da avaliação. Nos 162 pares comuns (96,43%), o MAE foi
+de 2,97052404 mWh para o baseline, 2,33215367 mWh para a Regressão
+Linear e **2,28570113 mWh** para o Random Forest. Os resultados de
+17/12/2026 correspondem ao ensaio sem meteorologia. A semana já foi
+observada e a reprodução posterior de 07/12 não constitui novo teste.
 
 #### Persistência e recuperação do Random Forest
 
@@ -1543,8 +1591,35 @@ ao MySQL. A persistência local conserva o modelo ajustado. O envio
 de previsões à API (RF-IA-10) e a apresentação no dashboard
 continuam pendentes.
 
-O endpoint de envio das previsões, a autenticação e o formato
-do JSON ainda serão acordados com os responsáveis.
+O endpoint de envio, a autenticação e o formato final do JSON ainda
+serão acordados com os responsáveis. A [proposta de contrato](contrato_previsoes.md)
+usa `intervalos[].energia_prevista` em Wh. Para o Random Forest por
+divisão, `converter_previsoes.py` divide `previsoes[].energia_prevista_mWh`
+por 1 000. Valida a sequência UTC de 23, 24 ou 25 horas, preserva o zero
+e indica previsões indisponíveis com `null` e o respetivo motivo.
+O JSON omite o total diário opcional. O painel só deve apresentar o total
+quando todas as horas do dia tiverem previsão disponível.
+
+Em 28/12/2026, a reprodução retrospetiva do no1/sala para 07/12/2026
+confirmou a correspondência das 24 previsões por intervalo UTC com o CSV.
+A soma dos valores convertidos foi 0,04050695251709833 Wh. As quatro
+lacunas dos alvos limitaram a avaliação a 20 pares. O JSON não inclui
+alvos nem erros. A revisão `v1` identifica o artefacto guardado e
+`modelo.versao` identifica a implementação (`1.0`). O modelo e o CSV
+ficaram inalterados. Falta validar o envio à API e a leitura pelo painel.
+
+Em 27/12/2026, um ensaio em memória ligou a saída do gerador com valores
+fictícios à função `desenharPrevisao`, com a resposta da API e o gráfico
+simulados. Em dias de 23, 24 e 25 horas, a conversão preservou os zeros
+e os valores em mWh apresentados. Um intervalo marcado como indisponível
+suprimiu o total. O ensaio identificou dois cuidados para a integração.
+
+- Verificar o calendário UTC completo antes de publicar. Se faltar uma
+  linha inteira num dia de 24 horas, o painel pode somar as outras 23
+  e mostrar um total incompleto. Manter a linha com estado indisponível.
+- Distinguir as duas ocorrências da 01h na mudança de hora em Lisboa.
+  O painel manteve os dois intervalos, ambos com a legenda `01:00`.
+
 Luís já disponibilizou uma exportação TSV com 118 492 registos.
 Esta entrega permite trabalhar localmente, mas não comprova que
 a BD definitiva ou a API de previsões estejam concluídas.
@@ -1581,6 +1656,9 @@ a BD definitiva ou a API de previsões estejam concluídas.
 - Completar regras físicas e unidades por configuração,
   quando ainda não demonstradas, e esclarecer luz_pct quando necessário.
 - Manter o registo de mudanças de localização e hardware.
+- Verificar os históricos e a configuração do no1 a partir de 16/12.
+  No inventário local de 26/12, as leituras e a confirmação da
+  configuração terminavam em 15/12/2026.
 - No no4, confirmar o período de estabilidade e a potência de referência.
 - No no5, confirmar a interpretação final de led_pct e validar
   a integração do âmbito total no dataset, se autorizada.
@@ -1773,13 +1851,19 @@ como testes inéditos.
 
 ### Trabalho posterior da Fase 2
 
-1. Avaliar a generalização com novos períodos de teste e outras
+1. Validar as recolhas meteorológicas diárias e a sua cobertura.
+   Preparar uma experiência separada do modelo v1 com a Regressão
+   Linear e o Random Forest, com e sem nebulosidade e radiação de
+   onda curta. Manter as mesmas janelas temporais e comparar os métodos
+   com o baseline nas horas comuns. Registar o MAE global e por hora
+   local, a cobertura e as exclusões. Reservar dias inéditos para teste.
+2. Avaliar a generalização com novos períodos de teste e outras
    instalações, respeitando a configuração e o âmbito elétrico de cada nó.
-2. Numa experiência posterior, estudar a presença histórica como a duração
+3. Numa experiência posterior, estudar a presença histórica como a duração
    do sinal ativo dividida pelo tempo efetivamente observado e elegível.
    A proporção de leituras com presença da agregação inicial não mede
    essa duração.
-3. Definir os critérios de aprovação e a política de não negatividade.
+4. Definir os critérios de aprovação e a política de não negatividade.
    Preparar a geração operacional de previsões e o treino automático.
-4. Acordar o contrato de integração, enviar as previsões à API (RF-IA-10)
+5. Acordar o contrato de integração, enviar as previsões à API (RF-IA-10)
    e disponibilizá-las no dashboard.
