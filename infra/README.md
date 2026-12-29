@@ -26,6 +26,7 @@ Para atualizar as imagens para as últimas versões de correções:
 | 10/11/2026 | Cópia de segurança diária da base de dados criada e restauro testado (T53). |
 | 02/12/2026 | Servidor de reserva montado e replicação MySQL ligada (T51, T55 a T60). Passagem para a reserva e regresso ao principal ensaiados com o nó 1 (T57). |
 | 29/12/2026 | Principal e reserva verificados. Contentores, backups e replicação a funcionar, com atraso de 0 s. Clone da reserva atualizado para incluir o `previsoes.php`. |
+| 29/12/2026 | Aquisição diária da previsão ECMWF das 06:00 UTC em paralelo à aquisição normal, com cron às 17:32 (UTC). Formato dos ficheiros ajustado ao seletor da IA. |
 
 ## Cópia de segurança
 
@@ -34,6 +35,22 @@ O `backup_db.sh` guarda um `mysqldump` comprimido da base de dados em `/home/ubu
     30 3 * * * /home/ubuntu/backup_db.sh >> /home/ubuntu/backups/backup.log 2>&1
 
 Um computador do grupo traz as cópias para fora do servidor com `scp`.
+
+## Previsões meteorológicas
+
+O servidor principal guarda todos os dias a previsão meteorológica de cada nó, para a IA. Os dois scripts desta pasta são copiados para a pasta pessoal do utilizador `ubuntu` e correm por `crontab`
+
+    30 17 * * * /home/ubuntu/guardar_previsoes.sh >> /home/ubuntu/previsoes.log 2>&1
+    32 17 * * * /home/ubuntu/guardar_previsoes_ecmwf.sh >> /home/ubuntu/previsoes_ecmwf.log 2>&1
+
+- `guardar_previsoes.sh` guarda a previsão da API da Open-Meteo, com a seleção padrão do modelo
+- `guardar_previsoes_ecmwf.sh` guarda a execução do ECMWF IFS das 06:00 UTC, pela Single Runs API, com `ecmwf06` no nome do ficheiro
+
+Os scripts pedem a lista de nós ao `nos.php` com a chave de leitura, que fica em `~/.previsoes.env` (permissões 600, fora do repositório). Para cada nó repetem o pedido até 5 vezes, com esperas de 20 a 240 segundos, porque a Open-Meteo devolve por vezes erros 502 e 503. Os ficheiros ficam em `ai/data/raw`, que não está no Git, por isso essa pasta deve entrar nas cópias de segurança.
+
+Os ficheiros do ECMWF registam a hora real da consulta, que é também a disponibilidade comprovada da execução. Medida a 29/12/2026, a execução das 06:00 UTC ficou disponível ao fim de 5 h 54 min, entre as 11:54 e as 11:59 UTC.
+
+Para recuperar previsões de dias passados existe `ai/src/recuperar_previsoes_arquivadas.py` com as opções `--de` e `--ate`. Assume um atraso de 8 horas e marca os ficheiros como retrospetivos.
 
 ## Servidor de reserva
 
