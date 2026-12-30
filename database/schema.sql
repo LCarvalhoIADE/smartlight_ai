@@ -35,4 +35,17 @@ CREATE TABLE IF NOT EXISTS acessos_falhados (
   no_id VARCHAR(32) NULL,
   KEY idx_ip_quando (ip, quando)
 );
+CREATE TABLE IF NOT EXISTS previsoes (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  id_emissao VARCHAR(190) NOT NULL,
+  no_id VARCHAR(32) NOT NULL,
+  divisao VARCHAR(32) NOT NULL,
+  data_alvo_local DATE NOT NULL,
+  emissao_utc VARCHAR(20) NOT NULL,
+  recebida_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  payload MEDIUMTEXT NOT NULL,
+  UNIQUE KEY uq_emissao (id_emissao),
+  KEY idx_no_div_alvo (no_id, divisao, data_alvo_local, emissao_utc),
+  FOREIGN KEY (no_id) REFERENCES nos(no_id)
+);
 -- Sem nós por omissão. Cada nó é criado à mão, com o SHA-256 do seu token em token_hash.

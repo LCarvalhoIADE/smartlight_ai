@@ -27,7 +27,7 @@ def associar(
     historico, documentos, no_esperado, divisao, data_emissao, *,
     metodo, tensao_v=None, potencia_referencia_mw=None,
     margem_sensores_minutos=5, margem_meteo_minutos=5,
-    idade_maxima_horas=12, limite_intervalo=30,
+    idade_maxima_horas=12, limite_intervalo=30, ecmwf=False,
 ):
     """
     Reúne fontes para uma emissão, sem as confundir com um dataset de treino.
@@ -65,6 +65,7 @@ def associar(
         documentos, historico, no_esperado, emissao,
         margem_minutos=margem_meteo_minutos,
         idade_maxima_horas=idade_maxima_horas,
+        ecmwf=ecmwf,
     )
 
     horas_meteo = []

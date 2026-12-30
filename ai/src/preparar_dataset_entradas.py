@@ -222,7 +222,20 @@ def preparar(
         "limite_intervalo_segundos": opcoes.get("limite_intervalo", 30),
     }
 
-    return construir(contexto, referencia, janela_dias)
+    resultado = construir(contexto, referencia, janela_dias)
+
+    # O contexto conserva o índice escolhido pelo seletor, sem duplicar
+    # o documento bruto. Nunca inferir a origem pelo nome ou pela hora.
+    indice = contexto["selecao_meteorologica"]["indice_selecionado"]
+    aquisicao = documentos[indice]["aquisicao"] if indice is not None else {}
+    for linha in resultado["linhas"]:
+        linha.update({
+            "qa_meteo_modelo": aquisicao.get("selecao_modelo"),
+            "qa_meteo_aquisicao": aquisicao.get("tipo_aquisicao"),
+            "qa_meteo_run_utc": aquisicao.get("run_modelo_utc"),
+        })
+
+    return resultado
 
 
 def guardar(linhas, destino):

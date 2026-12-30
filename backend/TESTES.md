@@ -65,6 +65,13 @@ Níveis: **U** unitário (um ficheiro da API isolado), **I** integração (nó, 
 | T58 | 02/12/2026 | RNF-S02, RF-S11 | S | Verificar a segurança da reserva. Entrada por SSH como `root` e com palavra-passe, portas abertas na `ufw` e pedido à API sem chave | SSH recusado, só as portas 22, 80 e 443 abertas e resposta 403 sem chave | SSH recusa `root` e palavra-passe. A `ufw` só abre as portas 22, 80 e 443. A API sem chave responde 403 |
 | T59 | 03/12/2026 | RNF-F03 | S | Na reserva, correr `backup_db.sh`, restaurar a cópia numa base temporária (`teste_restauro`) e comparar o número de leituras com o da base da reserva. Cópia diária agendada às 03:45 | Cópia criada e restauro completo, com o mesmo número de leituras | Cópia de 13 MB. Restauro com 1 098 002 leituras contra 1 098 030 na base da reserva (as 28 a mais chegaram entre a cópia e a contagem). Cópia diária agendada às 03:45, com 7 dias de histórico |
 | T60 | 02/12/2026 | RNF-F04 | S | Ligar a replicação MySQL do principal para a reserva (registo binário, utilizador `repl`, túnel SSH). Parar a replicação com `STOP REPLICA` para testar o alerta no Discord | IO e SQL a `Yes` e atraso baixo. Aviso de problema e aviso de recuperação | IO e SQL a `Yes` e atraso de 0 s. Chegaram os dois avisos ao Discord |
+| T61 | 29/12/2026 | Contrato de previsões | U | `POST` a `previsoes.php` com a chave de leitura | Acesso recusado | 403 `sem acesso` |
+| T62 | 29/12/2026 | Contrato de previsões | U | `POST` com a chave de administrador e uma emissão de teste (`no1`, divisão `teste`, data-alvo em 2030 e 24 intervalos) | Emissão guardada | Resposta 200 com `estado` igual a `guardada` |
+| T63 | 29/12/2026 | Contrato de previsões | U | O mesmo `POST` repetido | Emissão ignorada, sem duplicar | Resposta 200 com `estado` igual a `repetida` |
+| T64 | 29/12/2026 | Contrato de previsões | U | `GET` a `previsoes.php?no_id=no1&divisao=teste` | Devolve a emissão guardada | Devolveu a emissão de teste, com 24 intervalos |
+| T65 | 29/12/2026 | Contrato de previsões | U | `GET` de uma divisão sem previsão | Resposta 404 | 404 com `{"sem_previsao":true}` |
+| T66 | 29/12/2026 | Contrato de previsões | U | `POST` com uma energia prevista negativa | Recusado | 422 `energia_prevista inválida` |
+| T67 | 29/12/2026 | RNF-F04 | S | Na reserva, depois do `git pull`, `SHOW TABLES LIKE 'previsoes'` e `GET` a `previsoes.php` com a chave de leitura | Tabela replicada e endpoint a responder | Tabela presente e resposta 404 com `{"sem_previsao":true}`, porque ainda não há previsões guardadas |
 
 ## Testes por fazer
 
@@ -84,3 +91,4 @@ Níveis: **U** unitário (um ficheiro da API isolado), **I** integração (nó, 
 - No T41 o atraso máximo (3 h 21 min) é maior do que a janela da consulta (18:33 às 20:00) porque o servidor esteve inacessível das 18:42 às 22:03 de 27/10/2026. As leituras da fila do no1 chegaram entre as 22:03:54 e as 22:10:13 e as do no3 entre as 22:04:02 e as 22:07:53. A interrupção começou às 18:42 UTC (primeira leitura atrasada nos dois nós).
 - Os testes T40, T42 e T50 foram feitos numa stack de teste isolada (base de dados e API próprias, com um nó `teste` e um token só para isto, acessível apenas a partir do servidor), apagada no fim. Nenhuma leitura de teste ficou na base de dados real.
 - A promoção da reserva é manual de propósito, para nunca haver dois servidores a aceitar escritas. A réplica é passiva e assíncrona.
+- Os testes T61 a T66 foram feitos no servidor principal com uma emissão de teste (`no1`, divisão `teste`, data-alvo em 2030), para não afetar o painel. Os dados de teste foram apagados no fim e a tabela `previsoes` ficou vazia.

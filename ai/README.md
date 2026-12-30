@@ -16,22 +16,24 @@ entre treino, validação e teste.
 
 ## Estado atual
 
-Em 26/12/2026, a **Fase 2 está em desenvolvimento**. Após as validações
+Em 28/12/2026, a **Fase 2 está em desenvolvimento**. Após as validações
 temporais V1 e V2, o **Random Forest Regressor** foi selecionado como
 candidato experimental para a sala do no1. O ajuste final usou 774
 observações. No [ensaio temporal ampliado](docs/engenharia_software.md#ensaio-temporal-ampliado-do-no1),
 o Random Forest obteve um **MAE de 2,28570113 mWh** no teste reservado
-de **07 a 13/12/2026**.
+de **07 a 13/12/2026**. Os três métodos produziram 168 previsões cada.
+A comparação abrangeu 162 horas com alvo completo (96,43%).
 
 O modelo está guardado localmente em `ai/models/`. A diferença máxima
 entre as 168 previsões antes e depois da recuperação foi de **0,0 mWh**.
 Esta comparação verifica a persistência. O MAE mede o erro face aos
 alvos observados.
 
-Uma nova sessão reproduziu as 168 previsões sem novo treino.
-O seletor aceitou a amostra meteorológica automática do no1 de 22/12
-para o dia 23/12. O modelo continua a usar apenas a hora local e o
-histórico energético de sete dias.
+Uma nova sessão reproduziu as 168 previsões sem novo treino. O Random
+Forest v1 usa apenas a hora local e a energia média da mesma hora na
+janela histórica de sete dias. A experiência com meteorologia do passo 5
+foi implementada em memória e verificada com dados sintéticos. Falta
+medir o efeito das previsões ECMWF em dados reais.
 
 ### Conclusão do primeiro ensaio técnico
 
@@ -101,8 +103,8 @@ Na pasta `ai/`, o código e os testes de previsão estão separados dos
 módulos de aquisição e preparação de dados.
 
 - `data/raw/` e `data/processed/` guardam os dados originais e preparados localmente.
-- `src/` contém os módulos Python. Em `src/previsao/` ficam o baseline, o treino, a avaliação, a persistência e a geração local.
-- `tests/` contém os testes automáticos com dados fictícios. Os cinco ficheiros da Fase 2 estão em `tests/test_previsao/`.
+- `src/` contém os módulos Python. Em `src/previsao/` ficam o baseline, o treino, a avaliação, a experiência com meteorologia, a persistência, a geração local e a conversão para JSON.
+- `tests/` contém os testes automáticos com dados fictícios. Os sete ficheiros da Fase 2 estão em `tests/test_previsao/`.
 - `models/` contém o artefacto local do Random Forest e está fora do Git.
 - `outputs/` destina-se a resultados, métricas e gráficos.
 - `requirements.txt` identifica as dependências do ambiente.
@@ -321,8 +323,8 @@ A seleção não transforma uma estimativa numa medição física.
 
 ### Utilizar os módulos de previsão
 
-Os cinco módulos de `ai.src.previsao` expõem funções Python.
-O gerador local também tem uma interface de linha de comandos.
+Os sete módulos de `ai.src.previsao` expõem funções Python.
+O gerador e o conversor também podem ser usados no terminal.
 
 - **`baseline.py`** — `prever_baseline(entradas, *entradas_adicionais)`
   usa entradas verificadas da Fase 1, sem alvos futuros. Seleciona a
@@ -336,6 +338,14 @@ O gerador local também tem uma interface de linha de comandos.
   treino. Calcula também o baseline. Só depois de obter os alvos se chama
   `avaliar_modelos(resultado, alvos)` para comparar o MAE de cada método
   nos seus pares válidos e nos intervalos comuns aos três.
+- **`experiencia_meteorologia.py`** — `ajustar_pares(linhas, corte)`
+  ajusta a Regressão Linear e o Random Forest com e sem meteorologia
+  aos mesmos intervalos. `prever_pares(entradas, ajustes)` produz as
+  quatro séries e o baseline antes de associar os alvos. Passar os
+  pares `(resultado, alvos)` a `resumir_experiencia(emissoes)` para obter
+  o MAE, a cobertura, as exclusões e os ganhos globais e por hora local.
+  `resumir_referencia(emissoes)` recebe os resultados dos três métodos
+  originais de `produzir_previsoes` e os respetivos alvos, sem exigir ECMWF.
 - **`persistencia.py`** — `guardar_rf(treino, *, configuracao_sha256)`
   grava o ajuste experimental do no1 sem substituir ficheiros e devolve
   o caminho e o SHA-256 do artefacto. `carregar_rf(sha256_esperado, *, configuracao_sha256)`
@@ -346,6 +356,11 @@ O gerador local também tem uma interface de linha de comandos.
   conjunto ou omitir os três para usar no1/sala/v1. Consultar as opções
   com `python -m ai.src.previsao.gerar_previsoes --help`. O consumo
   conjunto do no5 fica fora da seleção por divisão.
+- **`converter_previsoes.py`** — `converter_previsoes(dia)` recebe a saída
+  do gerador por divisão e devolve um texto JSON em memória, com a energia
+  em Wh segundo a [proposta de contrato](docs/contrato_previsoes.md) `proposta-0.1`.
+  No terminal, `python -m ai.src.previsao.converter_previsoes` lê o JSON
+  do gerador pela entrada padrão. Usar `--ficticio` para dados simulados.
 
 **Carregar apenas artefactos `joblib` de origem confiável.** Conservar
 o SHA-256 da gravação separadamente. A persistência usa `joblib==1.6.0`,
@@ -365,6 +380,9 @@ e o erro absoluto estão em mWh. O CSV usa UTF-8, vírgula e ponto decimal.
 Preservar zeros e deixar as ausências em branco. A reprodução retrospetiva do
 Random Forest v1 para no1/sala, de 07/12/2026, foi gravada e verificada em
 `ai/outputs/no1_sala_rf_reproducao_2026-12-07.csv`.
+As 24 previsões convertidas para Wh coincidiram com os valores do CSV
+divididos por 1 000. Apenas 20 tinham alvo válido para avaliar o erro.
+O JSON contém as previsões e os seus metadados, sem alvos nem erros.
 O contrato da API e a integração operacional continuam pendentes.
 
 ## Entrada e saída
@@ -486,6 +504,28 @@ respeitar o corte inclusivo e a idade máxima.
 A idade refere-se à aquisição, não à execução do modelo meteorológico.
 Meteorologia histórica não substitui previsões indisponíveis.
 
+No modo padrão da Forecast API da Open-Meteo, o seletor exige
+`selecao_modelo="padrao_da_api"` e rejeita pedidos que incluam
+`models` ou `run`. Com estas regras, o seletor aceitou a
+recolha automática do no1 de 22/12 para o dia 23/12. A opção `--ecmwf`
+de `selecionar_previsao_meteorologica` restringe a seleção à execução
+das 06h UTC do ECMWF IFS na Single Runs API. Em Python, usar
+`ecmwf=True` em `selecionar`, `associar` ou `preparar`.
+
+O seletor assinalou a recuperação de 10/12 para 11/12 como retrospetiva.
+As 14h UTC são uma estimativa. Essa recuperação fica fora das entradas
+diárias e da comparação com e sem meteorologia. A recolha automática
+ECMWF foi simulada nos testes e ainda requer uma amostra real.
+
+Para o passo 5, usar `preparar_entradas(..., ecmwf=True)` com a
+configuração histórica verificada. Só é elegível a aquisição automática
+do ECMWF IFS das 06h UTC do dia da emissão. A disponibilidade deve
+ficar entre 12 horas e cinco minutos antes das 20h locais, inclusive.
+As variantes meteorológicas acrescentam `meteo_cloud_cover` e
+`meteo_shortwave_radiation`. Preservam zeros e excluem dados ausentes
+ou inválidos. Um ganho meteorológico positivo indica menor MAE nos
+intervalos comuns às cinco séries. O modelo v1 permanece inalterado.
+
 Os alvos futuros são associados posteriormente e não recebem
 o corte da emissão aplicado às entradas.
 Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
@@ -541,6 +581,18 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 O projeto segue o Modelo em V. A [Engenharia de Software](docs/engenharia_software.md)
 relaciona os requisitos com os testes e as verificações manuais.
 
+Em 28/12/2026, passaram **914 testes e 52 subtestes** na suite completa.
+Os **46 testes específicos** da experiência com meteorologia estão
+incluídos nos 914. A validação foi exclusivamente sintética.
+
+Antes do passo 5, passaram **868 testes e 52 subtestes** na execução local.
+Os 868 incluem os 832 anteriores, os 32 testes do conversor e quatro
+novos testes do modo padrão da Forecast API.
+
+Em 27/12/2026, passaram **113 testes** de seleção meteorológica,
+contexto da emissão e entradas numa cópia de trabalho isolada.
+O conjunto inclui 20 casos sintéticos do ECMWF.
+
 Em 26/12/2026, passaram **812 testes e 52 subtestes** em 13,77 s.
 Os 58 testes de avaliação e exportação passaram em 12,44 s e estão
 incluídos nos 812. O ponto anterior de 804 testes e 52 subtestes
@@ -553,12 +605,17 @@ contam-se separadamente.
 ### Comandos de teste
 
 ```powershell
+# Seleção meteorológica, contexto da emissão e entradas
+python -m pytest ai/tests/test_selecionar_previsao_meteorologica.py ai/tests/test_preparar_contexto_emissao.py ai/tests/test_preparar_dataset_entradas.py -q
+
 # Módulos da Fase 2, individualmente
 python -m pytest ai/tests/test_previsao/test_baseline.py -q
 python -m pytest ai/tests/test_previsao/test_treinar_modelos.py -q
 python -m pytest ai/tests/test_previsao/test_avaliar_modelos.py -q
+python -m pytest ai/tests/test_previsao/test_experiencia_meteorologia.py -q
 python -m pytest ai/tests/test_previsao/test_persistencia.py -q
 python -m pytest ai/tests/test_previsao/test_gerar_previsoes.py -q
+python -m pytest ai/tests/test_previsao/test_converter_previsoes.py -q
 
 # Fase 2
 python -m pytest ai/tests/test_previsao -q
@@ -663,10 +720,13 @@ e respostas com mais páginas.
 
 ## Próximas etapas
 
-1. Avaliar a generalização com novos períodos de teste e outras
+1. Validar as recolhas automáticas ECMWF e a sua cobertura. Reservar
+   dias inéditos para avaliar em dados reais o ganho da meteorologia
+   face a cada modelo de base e comparar as cinco séries nas mesmas horas.
+2. Avaliar a generalização com novos períodos de teste e outras
    instalações, respeitando a configuração de cada nó.
-2. Numa experiência posterior, estudar a presença histórica pela duração
+3. Numa experiência posterior, estudar a presença histórica pela duração
    do sinal ativo dividida pelo tempo efetivamente observado e elegível.
-3. Definir critérios de aprovação e uma política de não negatividade.
+4. Definir critérios de aprovação e uma política de não negatividade.
    Preparar a geração operacional de previsões e o treino automático.
-4. Acordar o contrato e integrar as previsões com a API e o dashboard.
+5. Acordar o contrato e integrar as previsões com a API e o dashboard.

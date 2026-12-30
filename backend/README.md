@@ -8,6 +8,7 @@ API em PHP que recebe as leituras dos nós e as disponibiliza ao dashboard e à 
 | `public/ultimas.php` | `GET`: devolve as últimas leituras. Com a chave de administrador vê todos os nós, com o token de um nó só vê esse nó. Cada leitura inclui o tipo de sensor de luz do nó. Com `por_divisao=1` devolve só a última leitura de cada divisão. |
 | `public/historico.php` | `GET`: devolve as leituras de um nó entre duas datas, com a localização, o fuso e o tipo de sensor de luz do nó. Mesmo controlo de acesso do `ultimas.php`. |
 | `public/nos.php` | `GET`: devolve a lista dos nós, com a descrição, o fuso, o país e as coordenadas. Só aceita chave, não o token de um nó. |
+| `public/previsoes.php` | `POST`: recebe uma emissão de previsões da IA e guarda-a, só com a chave de administrador. `GET`: devolve a emissão mais recente de um nó e divisão. |
 | `public/db.php` | Ligação à base de dados, resposta em JSON, leitura da chave e do token dos cabeçalhos, hash do token (SHA-256) e limite de tentativas falhadas. As credenciais vêm de variáveis de ambiente. |
 | `Dockerfile` | Imagem `php:8.3-apache` com a extensão `pdo_mysql`. |
 
@@ -61,6 +62,12 @@ Não tem parâmetros além da chave. Devolve a lista dos nós registados, ordena
 | 429 | Demasiadas tentativas falhadas do mesmo IP |
 | 404 | Nó não encontrado (`historico.php`, com uma chave válida) |
 | 422 | Parâmetro em falta ou inválido, por exemplo `de` maior que `ate` |
+
+## Previsões da IA
+
+O `previsoes.php` guarda e devolve as previsões do módulo de IA. O corpo do `POST` é o JSON do contrato de previsões (`ai/docs/contrato_previsoes.md`), com a energia em Wh e de 23 a 25 intervalos horários. O servidor valida os campos, o nó, a unidade e os valores de energia e responde 422 se alguma coisa não cumprir o contrato. Uma emissão com o mesmo `id_emissao` é ignorada, por isso o envio pode ser repetido sem duplicar. A resposta traz `estado`, que é `guardada` ou `repetida`. Cada emissão fica guardada, por isso o histórico não se perde.
+
+O `GET` pede `no_id` e `divisao` e aceita a chave de administrador ou a de leitura. Devolve a emissão com a data-alvo mais recente e, para a mesma data, a emissão mais recente. Sem previsão responde 404 com `{"sem_previsao": true}`.
 
 ## Segurança
 
