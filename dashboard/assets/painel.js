@@ -49,6 +49,22 @@ function nomeDiv(d) {
   return d.charAt(0).toUpperCase() + d.slice(1);
 }
 
+// Data local de uma casa (AAAA-MM-DD), no fuso dela
+function dataLocal(fuso, ts) {
+  return new Date(ts * 1000).toLocaleDateString('en-CA', { timeZone: fuso || 'Europe/Lisbon' });
+}
+
+// Dia seguinte a uma data AAAA-MM-DD (conta-se no calendário, por isso a mudança da hora não atrapalha)
+function diaSeguinte(data) {
+  const [a, m, d] = data.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+function diaMes(data) {
+  const [, m, d] = data.split('-');
+  return `${d}/${m}`;
+}
+
 // Hora local de uma casa, a partir do fuso guardado no servidor
 function horaLocal(fuso, ts) {
   const data = ts ? new Date(ts * 1000) : new Date();
@@ -422,7 +438,25 @@ async function desenharPrevisao(no, div) {
     return;
   }
 
-  const fuso = p.fuso || (casas[no] || {}).fuso;
+  // O dia da previsão tem de ser amanhã no fuso do nó. Se a emissão de hoje falhou,
+  // o servidor pode devolver a última que tem, e essa não pode aparecer como sendo para amanhã.
+  const fuso = (casas[no] || {}).fuso || p.fuso;
+  const agora = (pacote && pacote.agora) || Date.now() / 1000;
+  const hoje = dataLocal(fuso, agora);
+  const amanha = diaSeguinte(hoje);
+  const antesDas20 = Number(horaLocal(fuso, agora).slice(0, 2)) < 20;   // a IA publica a previsão às 20h
+  const alvo = /^\d{4}-\d{2}-\d{2}$/.test(p.data_alvo_local || '') ? p.data_alvo_local : null;
+  if (alvo !== amanha) {
+    resumo.textContent = !alvo
+      ? 'A previsão recebida não diz para que dia é, por isso não é mostrada.'
+      : alvo === hoje && antesDas20
+        ? `A previsão para amanhã (${diaMes(amanha)}) sai às 20h. Até lá só existe a de hoje.`
+      : alvo < amanha
+        ? `Ainda não há previsão para amanhã (${diaMes(amanha)}). A mais recente é para ${diaMes(alvo)}: a emissão de hoje pode ter falhado.`
+        : `A previsão recebida é para ${diaMes(alvo)} e não para amanhã (${diaMes(amanha)}), por isso não é mostrada.`;
+    return;
+  }
+
   const fator = p.unidade_energia === 'Wh' ? 1000 : 1;                   // mostramos em mWh, como o consumo de hoje
   const horas = p.intervalos.map((i) => horaLocal(fuso, Date.parse(i.inicio_hora_alvo_utc) / 1000));
   const valores = p.intervalos.map((i) => i.estado_previsao === 'disponivel' && i.energia_prevista !== null
@@ -434,7 +468,7 @@ async function desenharPrevisao(no, div) {
     const total = valores.reduce((a, v) => a + v, 0);
     const pico = valores.indexOf(Math.max(...valores));
     resumo.append(el('strong', '', `${total.toFixed(1)} mWh`),
-      el('span', '', `previstos para amanhã. Mais consumo por volta das ${horas[pico]}.`));
+      el('span', '', `previstos para amanhã, ${diaMes(amanha)}. Mais consumo por volta das ${horas[pico]}.`));
   } else {
     resumo.append(el('span', '', `Previsão incompleta: ${faltam} de ${valores.length} horas sem previsão, por isso não se mostra o total do dia.`));
   }
