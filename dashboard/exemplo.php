@@ -3,7 +3,7 @@
 // Casas e divisões iguais às reais (firmware em iot/ e tabela «Nós instalados» do relatório):
 //   no1 sala      Portugal, BH1750 em lux, consumo medido com o INA219
 //   no2 corredor e quarto   Suíça, fotorresistência 0–4095
-//   no3 sala e no4 sala     Portugal, módulo de luz digital (claro/escuro)
+//   no3 sala e no4 cozinha  Portugal, módulo de luz digital (claro/escuro)
 //   no5 maquete, sala e quarto   BH1750 e INA219, só para a demonstração
 // A casa 4 fica parada há 10 minutos, para se ver o estado «sem comunicação» (RF40).
 
@@ -13,7 +13,7 @@ function exemplo(string $o, array $cfg): array
         ['no_id' => 'no1', 'descricao' => null,      'pais' => 'PT', 'fuso' => 'Europe/Lisbon', 'sensor_luz' => 'lux',       'divisoes' => ['sala'],               'atraso' => 0],
         ['no_id' => 'no2', 'descricao' => null,      'pais' => 'CH', 'fuso' => 'Europe/Zurich', 'sensor_luz' => 'analogico', 'divisoes' => ['corredor', 'quarto'], 'atraso' => 0],
         ['no_id' => 'no3', 'descricao' => null,      'pais' => 'PT', 'fuso' => 'Europe/Lisbon', 'sensor_luz' => 'digital',   'divisoes' => ['sala'],               'atraso' => 0],
-        ['no_id' => 'no4', 'descricao' => null,      'pais' => 'PT', 'fuso' => 'Europe/Lisbon', 'sensor_luz' => 'digital',   'divisoes' => ['sala'],               'atraso' => 600],
+        ['no_id' => 'no4', 'descricao' => null,      'pais' => 'PT', 'fuso' => 'Europe/Lisbon', 'sensor_luz' => 'digital',   'divisoes' => ['cozinha'],            'atraso' => 600],
         ['no_id' => 'no5', 'descricao' => 'maquete', 'pais' => 'PT', 'fuso' => 'Europe/Lisbon', 'sensor_luz' => 'lux',       'divisoes' => ['sala', 'quarto'],     'atraso' => 0],
     ];
     $agora = time();

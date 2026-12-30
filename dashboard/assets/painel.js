@@ -60,6 +60,11 @@ function diaSeguinte(data) {
   return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
+// Energia em mWh; a partir de 1000 mWh mostra-se em Wh, para não aparecerem números enormes
+function energia(mWh) {
+  return mWh >= 1000 ? `${(mWh / 1000).toFixed(2)} Wh` : `${mWh.toFixed(1)} mWh`;
+}
+
 function diaMes(data) {
   const [, m, d] = data.split('-');
   return `${d}/${m}`;
@@ -367,8 +372,10 @@ function consumoHoje(leituras, no, fuso) {
 }
 
 // Gráfico das últimas 24 h: LED (%), luz ambiente e presença
-function desenharGrafico(leituras, fuso) {
-  const sensor = leituras.length ? leituras[0].sensor_luz : null;
+// O histórico do servidor não traz o tipo de sensor em cada leitura: vem da última leitura ou da lista dos nós
+function desenharGrafico(leituras, fuso, no, div) {
+  const atual = pacote.leituras.find((x) => x.no_id === no && x.divisao === div) || {};
+  const sensor = (leituras.find((l) => l.sensor_luz) || {}).sensor_luz || atual.sensor_luz || (casas[no] || {}).sensor_luz || null;
   const luz = leituras.map((l) => {
     if (l.luz_raw === null || l.luz_raw === undefined) return null;
     if (sensor === 'digital') return Number(l.luz_raw) === 1 ? 0 : 100;     // escuro = 0, claro = 100
@@ -451,9 +458,9 @@ async function desenharPrevisao(no, div) {
       ? 'A previsão recebida não diz para que dia é, por isso não é mostrada.'
       : alvo === hoje && antesDas20
         ? `A previsão para amanhã (${diaMes(amanha)}) sai às 20h. Até lá só existe a de hoje.`
-      : alvo < amanha
-        ? `Ainda não há previsão para amanhã (${diaMes(amanha)}). A mais recente é para ${diaMes(alvo)}: a emissão de hoje pode ter falhado.`
-        : `A previsão recebida é para ${diaMes(alvo)} e não para amanhã (${diaMes(amanha)}), por isso não é mostrada.`;
+        : alvo < amanha
+          ? `Ainda não há previsão para amanhã (${diaMes(amanha)}). A mais recente é para ${diaMes(alvo)}: a emissão de hoje pode ter falhado.`
+          : `A previsão recebida é para ${diaMes(alvo)} e não para amanhã (${diaMes(amanha)}), por isso não é mostrada.`;
     return;
   }
 
@@ -467,7 +474,7 @@ async function desenharPrevisao(no, div) {
   if (faltam === 0) {
     const total = valores.reduce((a, v) => a + v, 0);
     const pico = valores.indexOf(Math.max(...valores));
-    resumo.append(el('strong', '', `${total.toFixed(1)} mWh`),
+    resumo.append(el('strong', '', energia(total)),
       el('span', '', `previstos para amanhã, ${diaMes(amanha)}. Mais consumo por volta das ${horas[pico]}.`));
   } else {
     resumo.append(el('span', '', `Previsão incompleta: ${faltam} de ${valores.length} horas sem previsão, por isso não se mostra o total do dia.`));
@@ -475,13 +482,23 @@ async function desenharPrevisao(no, div) {
 
   caixa.hidden = false;
   if (graficoPrev) graficoPrev.destroy();
+  // Barras e eixo na mesma unidade, sempre escrita no eixo e na dica (mWh, ou Wh se alguma hora passar de 1000 mWh)
+  const emWh = Math.max(...valores.filter((v) => v !== null)) >= 1000;
+  const unidade = emWh ? 'Wh' : 'mWh';
+  const barras = valores.map((v) => v === null ? null : emWh ? v / 1000 : v);
   graficoPrev = new Chart($('grafico-prev'), {
     type: 'bar',
-    data: { labels: horas, datasets: [{ label: 'Previsto (mWh)', data: valores, backgroundColor: '#1F8A84', borderRadius: 3 }] },
+    data: { labels: horas, datasets: [{ label: `Previsto (${unidade})`, data: barras, backgroundColor: '#1F8A84', borderRadius: 3 }] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
-      scales: { x: { ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { beginAtZero: true } },
-      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { maxTicksLimit: 6, maxRotation: 0 } },
+        y: { beginAtZero: true, title: { display: true, text: `${unidade} por hora` } },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: (c) => c.raw === null ? 'sem previsão' : `${c.raw.toFixed(emWh ? 3 : 1)} ${unidade}` } },
+      },
     },
   });
 
@@ -505,12 +522,12 @@ async function escolher(no, div) {
     const fuso = (casas[no] || {}).fuso;
     const h = await pedir({ o: 'historico', no_id: no, divisao: div });
     const leituras = (h.leituras || []).sort((a, b) => a.ts - b.ts);
-    desenharGrafico(leituras, fuso);
+    desenharGrafico(leituras, fuso, no, div);
 
     const c = consumoHoje(leituras, no, fuso);
     const pct = c.mWh100 > 0 ? Math.round(c.poupanca / c.mWh100 * 100) : 0;
     $('det-consumo').innerHTML = '';
-    $('det-consumo').append(el('strong', '', `${c.mWh.toFixed(1)} mWh`),
+    $('det-consumo').append(el('strong', '', energia(c.mWh)),
       el('span', '', c.mWh100 > 0
         ? `Consumidos hoje. No tempo em que a luz esteve acesa, a 100 % seriam ${c.mWh100.toFixed(1)} mWh: poupança de ${c.poupanca.toFixed(1)} mWh (${pct} %).`
         : 'Consumidos hoje. A luz ainda não acendeu, por isso não há poupança a calcular.'));
@@ -539,7 +556,7 @@ async function iniciar() {
   $('data-hoje').textContent = hoje.charAt(0).toUpperCase() + hoje.slice(1);
   try {
     const r = await pedir({ o: 'nos' });
-    for (const n of r.nos || []) casas[n.no_id] = { pais: n.pais, fuso: n.fuso, descricao: n.descricao };
+    for (const n of r.nos || []) casas[n.no_id] = { pais: n.pais, fuso: n.fuso, descricao: n.descricao, sensor_luz: n.sensor_luz };
   } catch (e) { /* sem país e fuso, o painel funciona na mesma com a hora de Lisboa */ }
   await atualizar();
   setInterval(atualizar, INTERVALO_MS);
