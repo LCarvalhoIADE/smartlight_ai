@@ -112,14 +112,10 @@ def validar_configuracao(registo, no, divisao):
     return inicio, fim, assinatura, tensao, potencia
 
 
-def verificar_apoios(
-    historico, no, divisao, inicio, fim, corte, limite, registo
+def pontos_necessarios(
+    historico, no, divisao, inicio, fim, corte, limite
 ):
-    """Verifica pontos disponíveis e apoios que atravessam as fronteiras."""
-    valido_de, valido_ate, _, _, _ = validar_configuracao(
-        registo, no, divisao
-    )
-
+    """Devolve os segundos Unix necessários, incluindo apoios nas fronteiras."""
     selecao = selecionar(
         historico,
         no,
@@ -152,6 +148,20 @@ def verificar_apoios(
 
             if b - a <= limite and a < fim_ts and b > inicio_ts:
                 necessarios.update((a, b))
+
+    return necessarios
+
+
+def verificar_apoios(
+    historico, no, divisao, inicio, fim, corte, limite, registo
+):
+    """Verifica pontos disponíveis e apoios que atravessam as fronteiras."""
+    valido_de, valido_ate, _, _, _ = validar_configuracao(
+        registo, no, divisao
+    )
+    necessarios = pontos_necessarios(
+        historico, no, divisao, inicio, fim, corte, limite
+    )
 
     fora = sum(
         not valido_de.timestamp() <= ts <= valido_ate.timestamp()

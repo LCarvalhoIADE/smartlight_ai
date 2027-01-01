@@ -16,7 +16,7 @@ entre treino, validação e teste.
 
 ## Estado atual
 
-Em 28/12/2026, a **Fase 2 está em desenvolvimento**. Após as validações
+Em 01/01/2027, a **Fase 2 está em desenvolvimento**. Após as validações
 temporais V1 e V2, o **Random Forest Regressor** foi selecionado como
 candidato experimental para a sala do no1. O ajuste final usou 774
 observações. No [ensaio temporal ampliado](docs/engenharia_software.md#ensaio-temporal-ampliado-do-no1),
@@ -32,8 +32,23 @@ alvos observados.
 Uma nova sessão reproduziu as 168 previsões sem novo treino. O Random
 Forest v1 usa apenas a hora local e a energia média da mesma hora na
 janela histórica de sete dias. A experiência com meteorologia do passo 5
-foi implementada em memória e verificada com dados sintéticos. Falta
-medir o efeito das previsões ECMWF em dados reais.
+foi implementada em memória e verificada com dados sintéticos.
+
+No passo 6.1, a [validação meteorológica real](docs/engenharia_software.md#validação-meteorológica-real)
+confirmou a compatibilidade das aquisições ECMWF dos cinco nós com
+o seletor. O ganho preditivo da meteorologia continua por medir.
+
+No passo 6.2, a IA passou a [simular o envio](docs/engenharia_software.md#envio-simulado)
+de previsões fictícias em memória. O servidor já dispõe de `previsoes.php`.
+No passo 6.3, o diagnóstico da geração operacional mostrou que o gerador
+local classificava como retrospetivo um cálculo concluído às 20h00m01s.
+O corte dos sensores às 19h55 também não dispensava a confirmação da
+configuração histórica até à emissão das 20h.
+Nos passos 6.4 a 6.6, o [ensaio integrado](#ensaio-operacional-em-memória)
+ligou a configuração ativa à geração diária, à conversão em Wh e ao
+transporte simulado para no1/sala/v1. Os testes usaram dados sintéticos
+e um estimador fictício. A execução diária com a instalação real, a
+publicação autenticada pela IA e a validação no dashboard estão pendentes.
 
 ### Conclusão do primeiro ensaio técnico
 
@@ -103,8 +118,12 @@ Na pasta `ai/`, o código e os testes de previsão estão separados dos
 módulos de aquisição e preparação de dados.
 
 - `data/raw/` e `data/processed/` guardam os dados originais e preparados localmente.
-- `src/` contém os módulos Python. Em `src/previsao/` ficam o baseline, o treino, a avaliação, a experiência com meteorologia, a persistência, a geração local e a conversão para JSON.
-- `tests/` contém os testes automáticos com dados fictícios. Os sete ficheiros da Fase 2 estão em `tests/test_previsao/`.
+- `src/` contém os módulos Python. Em `src/previsao/` há oito módulos
+  funcionais, além de `__init__.py`. Abrangem o baseline, o treino, a
+  avaliação, a experiência com meteorologia, a persistência, a geração
+  em memória, a conversão para JSON e o envio simulado.
+- `tests/test_previsao/` contém dez ficheiros de testes. A verificação da
+  configuração ativa tem testes próprios em `tests/test_verificar_configuracao_operacional.py`.
 - `models/` contém o artefacto local do Random Forest e está fora do Git.
 - `outputs/` destina-se a resultados, métricas e gráficos.
 - `requirements.txt` identifica as dependências do ambiente.
@@ -323,7 +342,7 @@ A seleção não transforma uma estimativa numa medição física.
 
 ### Utilizar os módulos de previsão
 
-Os sete módulos de `ai.src.previsao` expõem funções Python.
+Os oito módulos de `ai.src.previsao` expõem funções Python.
 O gerador e o conversor também podem ser usados no terminal.
 
 - **`baseline.py`** — `prever_baseline(entradas, *entradas_adicionais)`
@@ -356,17 +375,62 @@ O gerador e o conversor também podem ser usados no terminal.
   conjunto ou omitir os três para usar no1/sala/v1. Consultar as opções
   com `python -m ai.src.previsao.gerar_previsoes --help`. O consumo
   conjunto do no5 fica fora da seleção por divisão.
-- **`converter_previsoes.py`** — `converter_previsoes(dia)` recebe a saída
-  do gerador por divisão e devolve um texto JSON em memória, com a energia
+- **`converter_previsoes.py`** — `converter_previsoes(dia)` aceita uma
+  simulação local ou reprodução retrospetiva e devolve JSON com a energia
   em Wh segundo a [proposta de contrato](docs/contrato_previsoes.md) `proposta-0.1`.
   No terminal, `python -m ai.src.previsao.converter_previsoes` lê o JSON
   do gerador pela entrada padrão. Usar `--ficticio` para dados simulados.
+- **`enviar_previsoes.py`** — `simular_envio(dia, *, transporte)` exige um
+  `TransporteSimulado` e aceita apenas `simulacao_local`. Para um dia
+  sintético, prepara o `POST /previsoes.php` exclusivamente em memória,
+  com chave fictícia e o JSON em Wh de `converter_previsoes(dia, ficticio=True)`.
+  Faz uma única chamada ao transporte. Só aceita uma confirmação simulada
+  HTTP 200 com `guardada` ou `repetida` e o mesmo `id_emissao`. A resposta
+  `repetida` confirma a existência do identificador. O servidor não compara
+  os conteúdos das duas emissões.
 
 **Carregar apenas artefactos `joblib` de origem confiável.** Conservar
 o SHA-256 da gravação separadamente. A persistência usa `joblib==1.6.0`,
 já incluído em `ai/requirements.txt`. A recuperação exige a configuração
 histórica correspondente e as versões exatas de Python, NumPy, pandas,
 scikit-learn, SciPy e joblib registadas no artefacto.
+
+### Ensaio operacional em memória
+
+Usar apenas dados sintéticos, um estimador fictício e um relógio
+controlado. As funções seguintes são interfaces Python. O comando de
+[teste da integração](#comandos-de-teste) simula o carregamento do modelo.
+Os identificadores RF-IA-20 (configuração) e RF-IA-21 (geração) são
+provisórios. O envio para a API (RF-IA-10) está parcialmente implementado.
+
+1. **Configuração (6.4).** `verificar_configuracao_operacional` confere a
+   identidade física do registo histórico, da declaração ativa e do modelo.
+   Verifica a continuidade quando há pontos que dependem do período
+   histórico. Na sobreposição, cada ponto conta uma vez.
+2. **Geração (6.5).** `gerar_previsoes_operacionais(historicos, registo, ativa, *, sha256_esperado, idade_maxima, tolerancia)`
+   determina o dia em `Europe/Lisbon`. O corte é às 19h55 e a emissão
+   nominal às 20h. O início e o fim do cálculo são registados à parte.
+   O treino conserva `confirmacao_retrospetiva` e a emissão usa
+   `configuracao_operacional`.
+3. **Conversão e envio (6.6).** `converter_exemplo_operacional(dia, *, tolerancia)`
+   produz exclusivamente um exemplo fictício em Wh, identificado pela
+   emissão nominal. `simular_envio_operacional(dia, *, tolerancia, transporte)`
+   exige um `TransporteSimulado` e verifica a hora antes da entrega.
+   Preserva as horas indisponíveis com `null` e motivo. Um dia sem
+   previsões disponíveis pode ser convertido para inspeção e fica
+   bloqueado para envio.
+
+No passo 6.6.1-A, o conversor passou a verificar a plausibilidade temporal
+do total e dos subtotais histórico e ativo (REV-01). A reconstrução da
+auditoria exigiria os instantes originais das leituras. O gerador e o
+conversor exigem que o modelo tenha sido criado entre o corte de treino
+e a emissão, inclusive (REV-02). No fim do cálculo, o gerador revalida
+os tipos, a revisão, o estado, a identidade e a vigência da declaração
+recebida e compara-a com a cópia inicial (REV-03).
+
+O ensaio usou uma tolerância experimental de cinco minutos. O resultado
+mantém `publicacao_autorizada=False`. As interfaces locais anteriores
+continuam a recusar diretamente a natureza `operacional`.
 
 ### Resultados horários para análise local
 
@@ -383,7 +447,8 @@ Random Forest v1 para no1/sala, de 07/12/2026, foi gravada e verificada em
 As 24 previsões convertidas para Wh coincidiram com os valores do CSV
 divididos por 1 000. Apenas 20 tinham alvo válido para avaliar o erro.
 O JSON contém as previsões e os seus metadados, sem alvos nem erros.
-O contrato da API e a integração operacional continuam pendentes.
+A reprodução foi local. A secção sobre a [integração com o servidor](docs/engenharia_software.md#integração-com-o-servidor)
+descreve o envio em Wh e a consulta de previsões por nó e divisão.
 
 ## Entrada e saída
 
@@ -514,8 +579,17 @@ das 06h UTC do ECMWF IFS na Single Runs API. Em Python, usar
 
 O seletor assinalou a recuperação de 10/12 para 11/12 como retrospetiva.
 As 14h UTC são uma estimativa. Essa recuperação fica fora das entradas
-diárias e da comparação com e sem meteorologia. A recolha automática
-ECMWF foi simulada nos testes e ainda requer uma amostra real.
+diárias e da comparação com e sem meteorologia. No conjunto do no1,
+a recuperação de 27/12 também ficou excluída, preservando a lacuna
+da aquisição automática desse dia.
+
+Com `ecmwf=True`, o seletor aceitou cinco documentos de aquisição
+automática, um por nó, relativos à execução de 29/12/2026 às 06h UTC
+para o dia-alvo 30/12/2026.
+A disponibilidade comprovada corresponde ao fim de cada consulta,
+entre as 12h07m37s e as 12h07m43s UTC. Os 120 intervalos meteorológicos
+não constituem 120 pares de avaliação energética. Esta verificação
+não envolveu leituras energéticas, treino ou cálculo do MAE.
 
 Para o passo 5, usar `preparar_entradas(..., ecmwf=True)` com a
 configuração histórica verificada. Só é elegível a aquisição automática
@@ -532,6 +606,17 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 
 ## Limitações atuais
 
+- O envio simulado não contacta a API. Não verifica autenticação real, gravação no servidor nem leitura pelo dashboard.
+- Em `gerar_previsoes`, a criação do modelo ou o fim do cálculo após as 20h da emissão implica reprodução retrospetiva. O registo histórico tem de abranger a emissão e os pontos de apoio.
+- O responsável do no1 confirmou a ausência de alterações físicas ou de
+  firmware de 16/12/2026 até à comunicação de 29/12. Na
+  [confirmação posterior](docs/engenharia_software.md#confirmações-entretanto-obtidas),
+  indicou que a configuração atual pode ser considerada ativa até
+  comunicar uma alteração. Os períodos históricos permanecem inalterados.
+- O passo 6.7 fica reservado à criação e validação da declaração operacional
+  real e à verificação da continuidade. A idade máxima continua obrigatória.
+  Os prazos de validade e tolerância estão por definir. A assinatura física
+  não deteta alterações de firmware.
 - O treino inicial usou apenas 18 observações da sala do no1. As previsões negativas da Regressão Linear entraram no cálculo do MAE sem truncamento, tanto na validação como no teste.
 - A seleção experimental aplica-se à sala do no1. A generalização para outras instalações continua por avaliar e a aprovação operacional está pendente.
 - A semana de 07 a 13/12/2026 já foi observada e não pode servir como teste inédito de novas experiências.
@@ -552,7 +637,8 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 - O cruzamento meteorológico inicial é local, histórico e específico do no3. Os módulos posteriores permitem aquisição por nó e seleção de previsões meteorológicas elegíveis.
 - No fluxo meteorológico inicial, a associação da localização ao no3 foi manual. Nas aquisições posteriores, a localização fornecida deve corresponder à instalação e ao período analisado.
 - Meteorologia histórica não representa uma previsão disponível antecipadamente. O conjunto cruzado destina-se à análise do passado.
-- Os dados diários ainda não foram validados nem integrados.
+- A regularidade da aquisição diária ECMWF agendada para as 17h32 UTC permanece por confirmar.
+- As variáveis da secção diária do JSON meteorológico inicial ainda não foram validadas nem integradas.
 - Cruzar uma hora parcial do ESP32 com meteorologia não completa as leituras em falta.
 - As médias horárias não são ponderadas pelo tempo.
 - Horas sem leituras não são preenchidas.
@@ -581,9 +667,30 @@ Os campos `alvo_*` e `qa_*` ficam fora dos preditores.
 O projeto segue o Modelo em V. A [Engenharia de Software](docs/engenharia_software.md)
 relaciona os requisitos com os testes e as verificações manuais.
 
+No passo 6.6.1-A, passaram **1 214 testes e 52 subtestes** em **20,09 s**.
+Os **175 testes** de geração e integração operacionais passaram em
+**9,92 s** e estão incluídos nos 1 214.
+
+Em 01/01/2027, o passo 6.6 registou **1 182 testes e 52 subtestes**
+aprovados em **19,54 s**. A suite inclui os 92 testes da integração.
+Os passos 6.4 e 6.5 tinham registado, respetivamente, **1 039** e
+**1 090 testes**, ambos com 52 subtestes adicionais.
+
+No [ensaio semanal sintético](docs/engenharia_software.md#ensaio-semanal-sintético),
+40 321 pontos de apoio e medição permitiram verificar os 24 intervalos
+de 31/12/2026. A soma de 79,2 mWh correspondeu a 0,0792 Wh.
+O ensaio verifica o processamento e a conversão. A precisão preditiva
+do Random Forest foi avaliada separadamente no teste reservado.
+
+No passo 6.2, a suite completa registou **970 testes e 52 subtestes**
+aprovados em **13,51 s**. Os **56 testes** de `test_enviar_previsoes.py`
+passaram em **3,09 s** e estão incluídos nos 970. Os subtestes contam-se
+à parte.
+
 Em 28/12/2026, passaram **914 testes e 52 subtestes** na suite completa.
 Os **46 testes específicos** da experiência com meteorologia estão
-incluídos nos 914. A validação foi exclusivamente sintética.
+incluídos nos 914 e usaram dados sintéticos. A verificação manual do
+passo 6.1 e os testes T61 a T66 do servidor ficam fora desta contagem.
 
 Antes do passo 5, passaram **868 testes e 52 subtestes** na execução local.
 Os 868 incluem os 832 anteriores, os 32 testes do conversor e quatro
@@ -616,6 +723,12 @@ python -m pytest ai/tests/test_previsao/test_experiencia_meteorologia.py -q
 python -m pytest ai/tests/test_previsao/test_persistencia.py -q
 python -m pytest ai/tests/test_previsao/test_gerar_previsoes.py -q
 python -m pytest ai/tests/test_previsao/test_converter_previsoes.py -q
+python -m pytest ai/tests/test_previsao/test_enviar_previsoes.py -q
+
+# Configuração, geração e integração sintética dos passos 6.4 a 6.6
+python -m pytest ai/tests/test_verificar_configuracao_operacional.py -q
+python -m pytest ai/tests/test_previsao/test_geracao_operacional.py -q
+python -m pytest ai/tests/test_previsao/test_integracao_previsoes_operacionais.py -q
 
 # Fase 2
 python -m pytest ai/tests/test_previsao -q
@@ -720,13 +833,17 @@ e respostas com mais páginas.
 
 ## Próximas etapas
 
-1. Validar as recolhas automáticas ECMWF e a sua cobertura. Reservar
-   dias inéditos para avaliar em dados reais o ganho da meteorologia
+1. Confirmar a regularidade e a cobertura das aquisições ECMWF das
+   17h32 UTC. Reservar dias inéditos para medir o ganho da meteorologia
    face a cada modelo de base e comparar as cinco séries nas mesmas horas.
 2. Avaliar a generalização com novos períodos de teste e outras
    instalações, respeitando a configuração de cada nó.
 3. Numa experiência posterior, estudar a presença histórica pela duração
    do sinal ativo dividida pelo tempo efetivamente observado e elegível.
 4. Definir critérios de aprovação e uma política de não negatividade.
-   Preparar a geração operacional de previsões e o treino automático.
-5. Acordar o contrato e integrar as previsões com a API e o dashboard.
+   Após validar a declaração ativa e acordar os prazos, verificar
+   a geração diária com o modelo guardado, sem publicação.
+   Reservar o treino automático para uma etapa posterior.
+5. Validar o dimensionamento do contentor Docker previsto para a IA,
+   implementar o envio autenticado para `previsoes.php` e confirmar
+   que o dashboard apresenta a emissão e os intervalos esperados.

@@ -10,11 +10,12 @@ no no1 usou apenas a hora local e o histórico energético.
 Responsável pela IA: Diego Silva.
 
 Esta componente inclui a preparação dos dados, o treino, a avaliação,
-a persistência do Random Forest, a geração local, a exportação horária
-e a conversão para JSON.
-A integração das previsões está pendente. O servidor, a base de dados
-e o dashboard permanecem sob responsabilidade dos respetivos elementos
-do grupo.
+a persistência do Random Forest, a geração em memória, a exportação horária,
+a conversão para JSON e o envio simulado.
+O servidor já dispõe de `previsoes.php`. A publicação de previsões reais
+pela IA e a validação no dashboard continuam pendentes. O servidor,
+a base de dados e o dashboard permanecem sob responsabilidade dos
+respetivos elementos do grupo.
 
 Os identificadores deste documento são provisórios e devem ser
 alinhados com os requisitos gerais do projeto.
@@ -25,8 +26,7 @@ Cada previsão identifica o nó e a divisão ou o conjunto de circuitos
 abrangido pela medição.
 
 O baseline e a previsão conjunta exigem uma emissão às 20h locais.
-O agendamento operacional e o acordo de integração do grupo
-continuam pendentes.
+O agendamento operacional das previsões energéticas continua pendente.
 
 O período previsto começa à meia-noite local seguinte à emissão
 e termina na meia-noite local posterior. Pode conter 23, 24 ou
@@ -40,13 +40,25 @@ aquisição, validação, preparação energética, meteorologia,
 disponibilidade temporal, configurações históricas, preparação
 das entradas e associação posterior dos alvos.
 
-Em **28/12/2026**, a **Fase 2 está em desenvolvimento**. Ao primeiro
+Em **01/01/2027**, a **Fase 2 está em desenvolvimento**. Ao primeiro
 ensaio técnico do baseline histórico, da Regressão Linear e do Random
 Forest seguiu-se uma avaliação temporal com várias emissões da sala do
 no1. A secção 5 distingue as validações V1 e V2, a seleção experimental
 do Random Forest, o ajuste final, o teste de 07 a 13/12/2026 e a
 verificação da persistência. A avaliação preditiva usa o erro absoluto
-médio (MAE) em mWh.
+médio (MAE) em mWh. O passo 6.1 verificou a compatibilidade das
+previsões meteorológicas reais dos cinco nós com o seletor. O ganho
+preditivo da meteorologia continua por medir.
+O passo 6.2 verificou o [envio simulado](#envio-simulado) de previsões
+energéticas com dados sintéticos e respostas em memória.
+O diagnóstico da geração operacional no passo 6.3 identificou a
+necessidade de separar a emissão nominal da conclusão do cálculo e a
+confirmação histórica da configuração ativa.
+Nos passos 6.4 a 6.6, o [ensaio semanal sintético](#ensaio-semanal-sintético)
+ligou a verificação da configuração ativa à geração do dia seguinte,
+à conversão para Wh e à confirmação simulada. A natureza `operacional`
+identifica as regras temporais aplicadas pelo gerador. A aprovação
+para uso na instalação e a autorização de publicação continuam pendentes.
 
 A geração de entradas e alvos não comprova suficiência estatística
 para treino nem calibração física das medições e estimativas.
@@ -69,16 +81,22 @@ individual da sala onde o valor é transportado.
 | RF-IA-07 | Obter meteorologia e associá-la por localização e hora | Preparação e cruzamento iniciais do no3 preservados; aquisição por nó e cruzamento com alvos posteriormente implementados; distinguir meteorologia histórica de previsão disponível na emissão |
 | RF-IA-08 | Comparar referência histórica da mesma hora local, Regressão Linear e Random Forest | Três métodos implementados. Random Forest selecionado como candidato experimental antes do teste final do no1 |
 | RF-IA-09 | Avaliar previsões com MAE e separação temporal | Primeiro ensaio e avaliação ampliada concluídos, com validações V1 e V2 e teste final de 07 a 13/12/2026 |
-| RF-IA-10 | Enviar previsões para a API do projeto | Pendente de acordo sobre o contrato e de implementação da integração |
+| RF-IA-10 | Enviar previsões para a API do projeto | Parcialmente implementado. Conversão para Wh e envio simulado verificados para exemplos locais e operacionais. Faltam a publicação autenticada em `previsoes.php`, a consulta da emissão e a validação no dashboard |
 | RF-IA-11 | Calcular energia por hora UTC a partir de corrente medida, tensão assumida e intervalos reais, registando cobertura e âmbito elétrico | Implementado e verificado com no1; função específica acrescentada para o total da iluminação do no5 |
 | RF-IA-12 | Adquirir histórico por nó e período através da API, com autenticação X-Chave, paginação e gravação local protegida | Implementado; utilizado nas aquisições dos diferentes nós |
 | RF-IA-13 | Validar o histórico da API e apresentar intervalos, cobertura temporal e informação de receção por divisão | Implementado; compatível com históricos antigos sem recebido_ts |
 | RF-IA-14 | Estimar energia por PWM, com potência de referência explícita por divisão | Implementado; resultados identificados como estimativas |
 | RF-IA-15 | Selecionar alvos horários com energia válida e cobertura completa | Implementado para corrente medida com tensão assumida e estimativa por PWM |
-| RF-IA-16 | Selecionar previsões meteorológicas do mesmo nó e dia alvo, disponíveis antes do corte | Seleção padrão verificada. Modo ECMWF opcional com separação das recuperações. Falta validar uma recolha automática ECMWF real |
+| RF-IA-16 | Selecionar previsões meteorológicas do mesmo nó e dia alvo, disponíveis até ao corte | Seleção padrão verificada. O seletor aceitou as cinco aquisições automáticas ECMWF de 29/12 e excluiu as recuperações retrospetivas. Regularidade diária por confirmar |
 | RF-IA-17 | Selecionar leituras históricas disponíveis na emissão e recalcular a energia respeitando as lacunas | Implementado |
 | RF-IA-18 | Preparar entradas por hora futura e associar alvos apenas posteriormente | Implementado; caso integrado verificado no no3 |
 | RF-IA-19 | Verificar a configuração histórica aplicável aos pontos utilizados | Implementado para configurações explicitamente fornecidas |
+| RF-IA-20 | Verificar a identidade física, a vigência da declaração ativa e a continuidade com a configuração histórica | Implementado em memória para no1/sala/v1. Verificado com declarações sintéticas |
+| RF-IA-21 | Gerar o calendário do dia seguinte com corte dos sensores, emissão nominal e tempos de processamento distintos | Implementado em memória para no1/sala/v1. Verificado com relógio controlado e estimador fictício. Execução diária real pendente |
+
+A revisão documental do passo 6.6.1-A (REV-07) liga RF-IA-20 e RF-IA-21
+ao diagnóstico da geração operacional do passo 6.3. Estes identificadores
+são provisórios até ao alinhamento com os requisitos gerais do projeto.
 
 RF-IA-02 exige oito campos comuns ao JSON e ao TSV.
 hora é opcional; luz_raw e luz_pct podem ser nulos.
@@ -132,7 +150,7 @@ utilizados posteriormente na avaliação.
 | RNF-IA-02 | Integridade | Preservar os originais e a entrada da função `preparar`. Impedir a substituição do modelo e verificar a sua integridade antes do carregamento |
 | RNF-IA-03 | Reprodutibilidade | Registar dependências e comandos, preservar a configuração e a ordem dos preditores e verificar as previsões após recuperação |
 | RNF-IA-04 | Manutenção | Separar código, testes, dados e resultados |
-| RNF-IA-05 | Testabilidade | Verificar preparação, previsão, treino, avaliação e persistência com testes automáticos e dados fictícios |
+| RNF-IA-05 | Testabilidade | Verificar preparação, previsão, treino, avaliação, persistência, conversão e envio simulado com testes automáticos e dados fictícios |
 | RNF-IA-06 | Avaliação | Separar treino, validação e teste por ordem temporal, evitando informação futura |
 | RNF-IA-07 | Robustez | Tratar falhas de rede e respostas inválidas nas aquisições e integrações |
 
@@ -344,11 +362,12 @@ radiação da última hora. Em Python, `ecmwf=True` propaga a opção de
   às 06h UTC destinava-se a 11/12. O atraso assumido de oito horas
   explica as 14h UTC nos campos de consulta e disponibilidade. O seletor
   regista a amostra em `retrospetivas` e exclui-a das aquisições elegíveis.
-- **Recolha diária ECMWF.** O formato provisório exige
+- **Recolha diária ECMWF.** O seletor exige
   `tipo_aquisicao="automatica"`, início e fim reais da consulta, sem
   `atraso_assumido_horas`. A disponibilidade coincide com o fim da
-  consulta e deve respeitar a janela de elegibilidade. Os testes usam
-  dados sintéticos. Falta confrontar o formato com uma recolha real.
+  consulta e deve respeitar a janela de elegibilidade. A
+  [validação meteorológica real](#validação-meteorológica-real)
+  confirmou a compatibilidade do formato nos cinco nós.
 
 Segundo o planeamento do grupo de 18/12/2026, só as previsões guardadas
 na recolha diária e disponíveis até ao corte entram na experiência com
@@ -435,12 +454,14 @@ como variável validada do no5.
 
 ### Previsão e avaliação na Fase 2
 
-Os sete módulos de `ai/src/previsao/` expõem funções Python. O gerador
-e o conversor também aceitam comandos no terminal. A Fase 1 fornece
-entradas verificadas sem alvos futuros para a previsão e linhas com alvos
-associados para o treino. O cálculo decorre em memória. Apenas `persistencia.py`
-grava e recupera o Random Forest local. A aquisição e o envio de
-previsões à API ficam fora destes módulos.
+A Fase 2 reúne oito módulos funcionais em `ai/src/previsao/` e dez
+ficheiros de testes em `ai/tests/test_previsao/`. A verificação da
+configuração operacional tem módulo e testes próprios fora destas pastas.
+O gerador e o conversor aceitam comandos locais no terminal. A Fase 1
+fornece entradas verificadas sem alvos futuros para a previsão e linhas
+com alvos associados para o treino. O cálculo decorre em memória.
+Apenas `persistencia.py` grava e recupera o Random Forest local.
+A aquisição de dados e a publicação real na API ficam fora destes módulos.
 
 #### Referência histórica em `baseline.py`
 
@@ -628,6 +649,176 @@ verificação de integridade, por si só, não garante a origem.
 | Separação temporal | O perfil original exige 774 intervalos horários UTC distintos do no1/sala, distribuídos pelos 33 dias de 03/11 a 05/12/2026. Rejeita intervalos da semana de teste. |
 | Compatibilidade | Confere as versões das seis dependências de execução descritas na secção 7 e trata `InconsistentVersionWarning` como erro durante a recuperação. |
 
+#### Configuração operacional e continuidade
+
+No passo 6.3, o coordenador observou que, para uma emissão das 20h,
+o gerador local devolvia `simulacao_local` às 19h55 e às 20h00 e
+`reproducao_retrospetiva` às 20h00m01s. Recusava ainda um registo
+histórico confirmado só até às 19h55. O corte limita as leituras
+disponíveis, mas a configuração tem de cobrir a emissão. O diagnóstico
+motivou uma verificação operacional própria e o registo separado dos
+tempos de processamento, preservando a reprodução retrospetiva.
+
+No passo 6.4, `verificar_configuracao_historica.py` passou a expor
+`pontos_necessarios`. A verificação histórica e a operacional usam os
+mesmos instantes elegíveis, incluindo os apoios exteriores necessários
+à integração. Uma leitura excluída interrompe o segmento da divisão.
+O limite de integração do perfil no1/sala/v1 é de 30 segundos.
+
+Em `verificar_configuracao_operacional.py`, a função
+`verificar_configuracao_operacional(historico, registo, ativa, contexto_modelo, emissao_utc, *, idade_maxima)`
+devolve uma auditoria da emissão (RF-IA-20).
+
+- **Identidade.** O histórico, o registo, a declaração e o contexto do
+  modelo têm de corresponder à mesma instalação. Confere o identificador
+  e a assinatura da configuração, o nó, a divisão, o fuso, a origem por
+  corrente medida e a tensão assumida de 3,3 V. Uma alteração relevante
+  do firmware exige reavaliação mesmo que a assinatura se mantenha.
+- **Vigência.** Exige estado ativo, revisão inteira positiva, responsável,
+  início de vigência e última verificação até à emissão. A idade máxima
+  é uma duração positiva explícita. A expiração, a desativação ou uma
+  reavaliação de firmware pendente impedem a utilização.
+- **Continuidade.** Os pontos anteriores ao primeiro segundo inteiro
+  ativo dependem do período histórico. Nesse caso, qualquer segundo sem
+  cobertura entre os períodos impede a emissão. Na sobreposição prevalece
+  a declaração ativa, sem dupla contagem. Se esta cobrir todos os pontos,
+  dispensa-se a ligação a um período anterior. As datas do registo
+  histórico permanecem inalteradas.
+
+#### Geração diária em memória
+
+No passo 6.5, `gerar_previsoes_operacionais` em `gerar_previsoes.py`
+passou a determinar a emissão pelo relógio em `Europe/Lisbon` (RF-IA-21).
+O chamador fornece os históricos, o registo, a declaração ativa, o
+SHA-256 esperado do artefacto, a idade máxima e a tolerância. O gerador
+seleciona no1/sala/v1 e reutiliza a recuperação protegida. Nos testes,
+um estimador fictício substitui o modelo no ponto de carregamento.
+
+| Instante ou período | Regra |
+|---|---|
+| `corte_sensores_utc` | 19h55 locais. Só entram leituras com `ts <= recebido_ts <= corte_sensores_utc` |
+| Janela de energia | 168 horas UTC até à última fronteira horária completa, preservando zeros e lacunas, sem imputação |
+| `emissao_utc` | 20h locais. O modelo já tem de existir e o corte de treino tem de respeitar o corte dos sensores |
+| `inicio_processamento_utc` e `gerado_em_utc` | A emissão precede ou coincide com o início. A conclusão ocorre entre o início e o limite da tolerância, inclusive |
+| `data_alvo_local` | Dia civil seguinte com 23, 24 ou 25 intervalos UTC distintos entre meias-noites locais |
+
+A tolerância é um `timedelta` positivo inferior a quatro horas para que
+o processamento termine antes do dia-alvo. Nos ensaios, o limite foi de
+cinco minutos. Um início às 20h00m01s e uma conclusão às 20h00m42s
+respeitam a emissão nominal das 20h.
+
+No passo 6.6.1-A, duas correções reforçaram a geração operacional.
+
+- **REV-02.** Antes de prever, o gerador aplica a mesma regra que o
+  conversor. Exige `corte_treino_utc <= modelo_criado_em_utc <= emissao_utc`
+  e `corte_treino_utc <= corte_sensores_utc`.
+- **REV-03.** O gerador guarda uma cópia inicial da declaração. Na
+  conclusão, revalida os tipos, a revisão, o estado, a vigência e a
+  identidade da declaração recebida e compara-a com a cópia. A revisão
+  exige um inteiro positivo, mesmo quando a igualdade de Python aceita
+  `3 == 3.0` ou `1 == True`. A seleção dos pontos da auditoria ocorre
+  uma só vez.
+
+O treino conserva `confirmacao_retrospetiva`. As entradas energéticas
+recebem `configuracao_operacional` e a revisão da declaração. O resultado
+separa `tipo_verificacao_treino` de `verificacao_operacional`, com as
+contagens de pontos históricos, ativos e totais. Os dois percursos de
+geração partilham `_calcular_dia` e mantêm os dois preditores do v1.
+O percurso local conserva as suas classificações originais. A geração
+operacional sinaliza previsões negativas ou não finitas como indisponíveis
+e só calcula o total diário quando todas as horas estão disponíveis.
+
+#### Envio simulado
+
+No passo 6.2, `enviar_previsoes.py` implementou a parte local de
+RF-IA-10. A função `simular_envio(dia, *, transporte)` exige um
+`TransporteSimulado`. A função de teste fornecida ao transporte recebe
+o pedido em memória e devolve o código HTTP e o corpo em bytes.
+O módulo não inclui cliente HTTP nem lê credenciais.
+
+1. **Entrada.** Usar um dia sintético com `natureza="simulacao_local"`.
+   A função recusa reproduções retrospetivas e qualquer outra natureza
+   antes de chamar o transporte. Reutiliza `converter_previsoes(dia, ficticio=True)`
+   para validar o âmbito por divisão, o calendário e a energia. O conversor
+   faz a única conversão de mWh para Wh. O pedido conserva os bytes UTF-8
+   do JSON, o prefixo `EXEMPLO:`, a indicação `exemplo.ficticio`, os zeros
+   e as horas indisponíveis com `null` e motivo, sem alvos nem erros.
+2. **Pedido.** O `POST /previsoes.php` é preparado exclusivamente em
+   memória, com `Content-Type` e `Accept` iguais a `application/json` e
+   `X-Chave` fictícia. O corpo admite até 200 000 bytes. Os limites em
+   UTF-8 são 32 bytes para `versao_contrato`, `no_id` e `divisao`, 40
+   para `fuso`, 190 para `id_emissao` e 100 para `motivo_indisponibilidade`.
+3. **Confirmação.** Só se aceita HTTP 200 com um objeto JSON de dois
+   campos únicos. O `id_emissao` tem de coincidir exatamente com o enviado
+   e o `estado` tem de ser `guardada` ou `repetida`. O resultado conserva
+   a natureza simulada, o código HTTP, o estado e o identificador.
+   O limite de 4 096 bytes para a resposta é uma proteção local.
+
+O transporte só é chamado após a validação do pedido. Se a função de
+teste devolver um redirecionamento, outro código HTTP diferente de 200
+ou uma confirmação vazia, demasiado grande ou ambígua, a simulação falha.
+Também trata falhas de transporte sem repetir o pedido nem divulgar
+cabeçalhos ou respostas nas mensagens de erro. O tempo limite de
+10 segundos e a proibição de redirecionamentos são parâmetros do pedido.
+O ensaio não mede tempos de rede nem valida credenciais reais.
+
+#### Conversão e envio do exemplo operacional
+
+No passo 6.6, duas funções Python ligam RF-IA-20 e RF-IA-21 à parte
+simulada de RF-IA-10. As interfaces anteriores `converter_previsoes` e
+`simular_envio` continuam a recusar diretamente a natureza `operacional`.
+
+1. `converter_exemplo_operacional(dia, *, tolerancia)` exige que
+   `publicacao_autorizada` e `verificacao_operacional.autoriza_publicacao`
+   sejam ambos o booleano `False`. Recusa datas de publicação. Confere
+   a proveniência do treino e da emissão, o perfil `smartlight_rf_v1`,
+   a revisão, as contagens, os cortes, a janela e os instantes.
+   O calendário UTC distingue as duas ocorrências da hora repetida.
+2. A conversão comum divide os mWh por 1 000 uma única vez, sem
+   arredondamento. O JSON `proposta-0.1` usa UTC com `Z`, Wh, a versão
+   da implementação (`1.0`) e a referência de 3,3 V. Mantém
+   `exemplo.ficticio=true` e usa o instante nominal no identificador,
+   por exemplo `EXEMPLO:operacional:no1:sala:2026-12-30T20:00:00Z`.
+   Omite o total diário opcional, as assinaturas, os dados de treino,
+   os históricos, o responsável, a auditoria interna, os tempos de
+   processamento, os alvos, os erros e as credenciais.
+3. `simular_envio_operacional(dia, *, tolerancia, transporte)` reutiliza
+   a preparação do pedido e a interpretação da confirmação do passo 6.2.
+   Confere o marcador fictício e a correspondência do identificador,
+   do instante e do dia-alvo no corpo UTF-8. Exige pelo menos uma
+   previsão disponível. Preserva todos os intervalos de um dia parcial.
+   Um dia totalmente indisponível pode ser inspecionado em memória.
+4. Imediatamente antes de chamar o `TransporteSimulado`, o relógio tem
+   de indicar um instante entre a conclusão do cálculo e o fim da
+   tolerância da emissão. A resposta válida identifica
+   `natureza="simulacao_operacional"` e `publicacao_autorizada=False`.
+   O estado `repetida` confirma apenas a existência do identificador.
+
+**REV-01 — Plausibilidade das contagens no passo 6.6.1-A.** O conversor
+exige contagens inteiras não negativas, total positivo e soma exata.
+Calcula os limites por divisão em tempo e espaço constantes, sem assumir
+uma frequência de amostragem. Para a janela UTC `[I, F)` de 168 horas,
+com extremos em segundos Unix inteiros, aplicam-se as seguintes regras.
+
+- Há 604 799 segundos estritamente interiores, de `I + 1` a `F - 1`.
+  Cada um pode contribuir uma vez.
+- Um par consecutivo `(a, b)` do mesmo segmento só contribui se
+  `b - a <= 30`, `a < F` e `b > I`. No início conta o ponto em `I` ou
+  um único apoio anterior, no mínimo em `I - 29`. Um ponto em `I`
+  impediria o par exterior de atravessar a fronteira.
+- No fim pode contar um único apoio entre `F` e o menor de `F + 29` e
+  o corte dos sensores. Um apoio exterior exige um ponto interior
+  do mesmo segmento. O máximo conjunto é **604 801 pontos**.
+- O primeiro segundo ativo é o arredondamento da ativação para cima.
+  Cada subtotal admite os segundos interiores da respetiva parte e,
+  por fronteira, até um ponto se houver um instante possível nessa
+  parte. Uma fronteira comum aos dois máximos conta uma só vez no total.
+
+Estes limites detetam repartições impossíveis. Para reconstruir a
+auditoria seria preciso voltar a selecionar as leituras pelos instantes
+de medição e receção, respeitando as interrupções. O JSON de intercâmbio
+continua sem leituras nem auditoria interna.
+
 ## 5. Modelo em V e rastreabilidade
 
 O grupo adotou o Modelo em V. Os requisitos da componente são
@@ -641,8 +832,8 @@ e configuração histórica.
 
 Na Fase 2, os testes com dados sintéticos verificam as regras do
 baseline, a preparação do treino, a comparação dos três métodos,
-as variantes meteorológicas, a geração, a persistência, a exportação
-e a conversão para JSON.
+as variantes meteorológicas, a geração, a persistência, a exportação,
+a conversão para JSON e o envio simulado.
 Os testes de persistência e exportação simulam o Git em pastas temporárias.
 A verificação local das 168 previsões com o modelo recuperado é uma
 experiência separada.
@@ -660,22 +851,26 @@ elegíveis. A validação física dos sensores continua separada.
 | RF-IA-07 | 31 testes de preparação, 15 de cruzamento inicial, 29 de aquisição histórica e 24 de cruzamento com alvos | Testes aprovados; cruzamentos históricos reais demonstrados no no1 e no3 |
 | RF-IA-08 | `prever_baseline`, preparação comum em `treinar_modelos.py` e comparação por emissão em `produzir_previsoes` | Baseline verificado no no3. Primeiro ensaio do no1 e escolha do candidato após V1 e V2 |
 | RF-IA-09 | `avaliar_modelos` distingue previsões disponíveis, pares válidos, intervalos comuns e previsões negativas | 24 intervalos comuns por dia no primeiro ensaio. MAE do Random Forest no teste final de dezembro registado abaixo |
-| RF-IA-10 | Conversão local e envio de previsões à API | Conversão verificada. Acordo e envio pendentes |
+| RF-IA-10 | `test_converter_previsoes.py` verifica o JSON em Wh. `test_enviar_previsoes.py` compara os bytes e as confirmações. `test_integracao_previsoes_operacionais.py` verifica também o bloqueio antes do transporte (REV-01). [T61 a T66](#integração-com-o-servidor) verificam o servidor em separado | Parcialmente implementado. 56 testes de envio local no passo 6.2 e 92 de integração no passo 6.6. Falta validar a publicação real desde a IA até ao dashboard |
 | RF-IA-11 | 37 testes do módulo energético, incluindo integração, proteção da exportação e âmbito total | Execução real com no1 e verificação do recorte agregado do no5; calibração não comprovada |
 | RF-IA-12 | 22 casos automáticos de aquisição e execução real com 5 734 leituras em seis páginas | Testes aprovados e JSON guardado |
 | RF-IA-13 | 36 testes de validação, incluindo recebido_ts, e execução com históricos reais | Testes aprovados; históricos antigos permanecem com disponibilidade desconhecida |
 | RF-IA-14 | 19 testes de estimativa por PWM e execução com dados do no3 | Testes aprovados; potência assumida, sem calibração individual |
 | RF-IA-15 | 38 testes de preparação do alvo e seis de análise da cobertura | Seleção verificada com energia baseada em corrente e estimativa por PWM |
-| RF-IA-16 | 28 testes de aquisição e 64 de seleção, incluindo 20 casos ECMWF | Caso real do no3. No no1, seleção da recolha padrão de 22/12 e exclusão da recuperação de 10/12 do uso diário |
+| RF-IA-16 | 28 testes de aquisição e 64 de seleção, incluindo 20 casos ECMWF. [Verificação manual do passo 6.1](#validação-meteorológica-real) | Caso real do no3. No no1, seleção da recolha padrão de 22/12 e exclusão da recuperação de 10/12 do uso diário. Cinco documentos ECMWF aceites para 30/12 |
 | RF-IA-17 | 44 testes de seleção de leituras e 33 de preparação da energia disponível | Testes aprovados; cobertura recalculada após seleção |
 | RF-IA-18 | 29 testes do contexto, 24 das entradas e 29 da associação posterior | Caso integrado do no3 com 24 entradas e 24 alvos disponíveis |
 | RF-IA-19 | 21 testes da configuração histórica e verificações com no1, no2 e no3 | Configurações explicitamente verificadas; sem comprovação de calibração |
+| RF-IA-20 | `test_verificar_configuracao_operacional.py` verifica a ligação ao perfil v1, a vigência, os apoios e as transições. A integração verifica os subtotais (REV-01) e a geração revalida a declaração (REV-03) | 69 testes aprovados no passo 6.4. Confirmação do responsável recebida. Declaração real e verificação técnica pendentes |
+| RF-IA-21 | `test_geracao_operacional.py` verifica o relógio, os cortes, as leituras elegíveis, a criação do modelo antes da previsão (REV-02) e a declaração à conclusão (REV-03) | 51 testes aprovados no passo 6.5 com estimador fictício. Geração automática com o modelo real pendente |
+| RF-IA-17 a RF-IA-21 e RF-IA-10 | [Ensaio semanal](#ensaio-semanal-sintético) desde a seleção das leituras até à confirmação do transporte simulado | 24 intervalos conferidos individualmente. Publicação bloqueada |
 | RF-IA-08, RF-IA-09, RF-IA-16, RF-IA-18 e RF-IA-19 | Passo 5 em `test_experiencia_meteorologia.py`, da seleção ECMWF e verificação da configuração à avaliação nos intervalos comuns | 46 testes sintéticos aprovados. O ganho em dados reais continua por medir |
 | RNF-IA-01 | `guardar_rf` limita os campos exportados e verifica a proteção do destino pelo Git | Testes de rejeição de destinos desprotegidos e de exclusão de históricos e alvos |
 | RNF-IA-02 | Preservação da entrada em `preparar` e `analisar`, criação exclusiva em `guardar_rf` e SHA-256 antes de `joblib.load` | Testes aprovados, incluindo recusa de sobrescrita e de ficheiro alterado antes da desserialização |
 | RNF-IA-03 | Repetibilidade do ajuste e validação das versões, configuração e ordem dos preditores em `carregar_rf` | Equivalência das 168 previsões após recuperação. Ambiente na secção 7 |
 | RNF-IA-05 | Testes de funções e integração entre os módulos de previsão com dados sintéticos | Resultados por ficheiro abaixo |
 | RNF-IA-06 | `preparar_treino` aplica o corte, `produzir_previsoes` rejeita alvos futuros e sobreposições e `persistencia.py` valida os intervalos de treino | Protocolo inicial na secção 10 e teste automático de rejeição de um intervalo da semana reservada de dezembro |
+| RNF-IA-01 e RNF-IA-07 | Simulação de falhas de transporte, tempo excedido, códigos 403 e 422, redirecionamentos e JSON com campos duplicados | Erros controlados sem expor chaves ou respostas e sem repetição automática do pedido |
 
 ### Testes automáticos da Fase 1
 
@@ -704,7 +899,7 @@ As contagens seguintes referem-se ao encerramento de 02/12/2026.
 - 29 de associação posterior dos alvos energéticos.
 - 21 de verificação da configuração histórica.
 
-Os 22 ficheiros da Fase 1 totalizam 573 testes aprovados, incluindo
+No encerramento da Fase 1, os 22 ficheiros totalizaram 573 testes aprovados, incluindo
 os casos parametrizados.
 
 ### Testes automáticos da Fase 2 e total da componente
@@ -761,6 +956,104 @@ a Fase 2 reuniu 196 testes em 4,49 segundos e a suite completa
   duplicações UTC, a separação temporal, os ganhos de ambos os sinais
   e a integração com a preparação da Fase 1. Os ajustes usaram apenas
   dados sintéticos em memória.
+- No passo 6.2, os **56 testes específicos** de `test_enviar_previsoes.py`
+  passaram em **3,09 s**. Na suite completa, passaram
+  **970 testes e 52 subtestes** em **13,51 s**. Os 56 estão incluídos nos 970
+  (914 anteriores + 56 novos). Os subtestes contam-se separadamente.
+  Os testes fixaram o relógio do gerador e simularam o transporte.
+  Verificaram dias de 23, 24 e 25 horas, a preservação da entrada,
+  os limites em bytes com acentos, as recusas antes do transporte e
+  duas emissões com o mesmo identificador e conteúdos diferentes.
+
+#### Verificação dos passos 6.4 a 6.6.1-A
+
+| Passo | Testes específicos | Testes relacionados | Suite completa | Subtestes da suite |
+|---|---:|---:|---:|---:|
+| 6.4 — Configuração operacional | 69 em 10,87 s | 118 em 1,63 s | 1 039 em 14,53 s | 52 |
+| 6.5 — Geração em memória | 51 em 5,83 s | 175 e 24 subtestes em 4,88 s | 1 090 em 16,26 s | 52 |
+| 6.6 — Integração simulada | 92 em 6,66 s | 139 em 5,99 s | **1 182 em 19,54 s** | **52** |
+| 6.6.1-A — Correções técnicas | 175 em 9,92 s (geração e integração) | Sem execução separada | **1 214 em 20,09 s** | **52** |
+
+Todas as execuções do quadro foram aprovadas. A partir dos 970 testes
+do passo 6.2, os acréscimos foram 69, 51, 92 e 32. A suite de cada etapa
+já inclui os testes específicos e relacionados. Os subtestes são
+contabilizados separadamente. No passo 6.6, os 139 relacionados abrangem
+a geração operacional, a conversão local e o envio simulado anterior.
+Os novos testes bloqueiam a comunicação externa e o acesso ao artefacto.
+Verificam também a rejeição de metadados adulterados antes da entrega,
+os limites do relógio e as respostas `guardada` e `repetida` para o
+mesmo identificador com conteúdos diferentes.
+
+Antes das correções do passo 6.6.1-A, passaram 158 dos 175 testes
+específicos. Das 17 falhas, 15 correspondiam a aceitações indevidas.
+Nos outros dois casos, a suspensão e a troca de identidade já causavam
+uma recusa genérica. Após as correções, os 175 passaram.
+
+- **REV-01.** Com leituras sintéticas das 18h00 às 19h00 de 15 em 15 s,
+  ativação às 19h00, última verificação às 19h55 e emissão às 20h00,
+  o conversor aceitou 240 históricos e um ativo. Mantendo o total de
+  241 pontos, recusou as repartições 239 + 2 e 0 + 241 antes de chamar
+  o transporte. Os testes cobrem ainda ativações fracionárias, apoios
+  nos limites de 30 s, segmentos interrompidos e o máximo semanal.
+- **REV-02.** O gerador só chamou o estimador fictício quando a criação
+  do modelo ocorreu entre o corte de treino e a emissão. Os testes
+  incluem os dois extremos, um instante interior e um de cada lado
+  do intervalo.
+- **REV-03.** Os testes recusaram as trocas de revisão de `3` para
+  `3.0`, de `1` para `True` e de `3` para `4`, bem como a suspensão,
+  a troca de identidade e a expiração durante o cálculo. A declaração
+  válida e inalterada passou sem nova seleção dos pontos.
+
+#### Ensaio semanal sintético
+
+O caso do passo 6.5 foi repetido até à confirmação simulada no passo
+6.6 e confirmado após as correções do passo 6.6.1-A.
+A janela de 168 horas decorreu de 23/12/2026 às 19h UTC
+até 30/12/2026 às 19h UTC, com o fim exclusivo e o apoio da fronteira.
+O histórico sintético usou corrente constante de 1 mA, tensão assumida
+de 3,3 V e intervalos de 15 segundos. O estimador fictício devolveu a
+energia média da mesma hora recebida nas entradas.
+
+| Verificação | Resultado |
+|---|---|
+| Continuidade da configuração | 18 480 pontos históricos e 21 841 ativos, num total de 40 321 pontos para 40 320 intervalos de amostragem |
+| Emissão e calendário | Emissão nominal de 30/12 às 20h UTC para 31/12/2026, com 24 de 24 previsões disponíveis |
+| Correspondência horária | Cada intervalo conservou os seus limites UTC. Cada valor transmitido correspondeu ao valor original dividido por 1 000, aproximadamente 3,3 mWh ou 0,0033 Wh |
+| Soma das 24 horas | Aproximadamente 79,2 mWh ou 0,0792 Wh, calculados na verificação sem acrescentar o total ao JSON |
+| Entrega | Uma chamada em memória, resposta simulada HTTP 200 com `guardada` e identificador coincidente. Nenhuma publicação |
+
+Na medição isolada do passo 6.5, a geração demorou 1,3675 s e a
+preparação dos dados com a geração demorou 1,3907 s. O pico de memória
+do processo foi de 203,43 MiB, incluindo bibliotecas. Estes valores
+referem-se à geração local com o estimador fictício, antes da integração
+do passo 6.6. O ensaio verifica o cálculo e o intercâmbio. O MAE do
+Random Forest real pertence ao [teste reservado de dezembro](#teste-reservado-de-07-a-13122026).
+
+#### Comandos de verificação
+
+Os comandos utilizados no passo 6.2 partiram da raiz do repositório
+em PowerShell, primeiro para o envio simulado e depois para a suite.
+
+```powershell
+& .\ai\.venv\Scripts\python.exe -B -m pytest ai/tests/test_previsao/test_enviar_previsoes.py -q --tb=short -p no:cacheprovider
+& .\ai\.venv\Scripts\python.exe -B -m pytest ai/tests -q --tb=short -p no:cacheprovider
+```
+
+No passo 6.6, os testes de integração, os relacionados e a suite
+completa foram executados por esta ordem na mesma pasta.
+
+```powershell
+& .\ai\.venv\Scripts\python.exe -B -m pytest ai/tests/test_previsao/test_integracao_previsoes_operacionais.py -q --tb=short -p no:cacheprovider
+& .\ai\.venv\Scripts\python.exe -B -m pytest ai/tests/test_previsao/test_geracao_operacional.py ai/tests/test_previsao/test_converter_previsoes.py ai/tests/test_previsao/test_enviar_previsoes.py -q --tb=short -p no:cacheprovider
+& .\ai\.venv\Scripts\python.exe -B -m pytest ai/tests -q --tb=short -p no:cacheprovider
+```
+
+No passo 6.6.1-A, o comando seguinte foi executado antes e depois
+das correções. Seguiu-se o mesmo comando da suite completa do passo 6.6.
+
+```powershell
+& .\ai\.venv\Scripts\python.exe -B -m pytest ai/tests/test_previsao/test_geracao_operacional.py ai/tests/test_previsao/test_integracao_previsoes_operacionais.py -q --tb=short -p no:cacheprovider
+```
 
 O [README](../README.md#comandos-de-teste) contém os comandos por módulo
 e por conjunto de testes. Para a suite completa com rastreio abreviado,
@@ -1427,6 +1720,54 @@ Este valor mede a equivalência após a recuperação. Os alvos observados
 intervêm apenas na avaliação preditiva, pelo que a equivalência, por
 si só, não determina quantos pares entraram no MAE.
 
+### Validação meteorológica real
+
+O coordenador confirmou os resultados da verificação manual de dois
+conjuntos de previsões enviados pelo responsável do servidor. O passo
+6.1 incidiu apenas na componente meteorológica (RF-IA-16).
+
+**Conjunto anterior do no1.** Dos 56 documentos JSON, 50 eram
+recuperações retrospetivas do ECMWF e seis eram aquisições automáticas
+da seleção padrão da Open-Meteo. Das recuperações, 43 correspondiam
+a execuções de 02/11 a 14/12/2026 e sete a execuções de 22 a 28/12/2026.
+A disponibilidade das recuperações foi estimada com um atraso assumido
+de oito horas. Todas ficaram excluídas das entradas diárias e da
+experiência meteorológica principal. A falha da aquisição automática
+de 27/12 manteve-se registada.
+
+**Aquisições automáticas dos cinco nós.** O seletor com `ecmwf=True`
+aceitou um documento por nó da Single Runs API, com
+`tipo_aquisicao="automatica"` e modelo `ecmwf_ifs`. A execução
+meteorológica de **29/12/2026 às 06h UTC** destinava-se ao dia-alvo
+**30/12/2026**. Em cada documento, `disponivel_desde_utc` corresponde
+ao fim real da consulta. As cinco consultas terminaram entre as
+**12h07m37s e as 12h07m43s UTC** de 29/12.
+
+Para a emissão de referência das 20h locais de 29/12, os horários
+em UTC dependem do fuso de cada nó.
+
+| Nós | Fuso | Emissão de referência (UTC) | Corte meteorológico (UTC) |
+|---|---|---|---|
+| no1, no3, no4 e no5 | `Europe/Lisbon` | 20h00 | 19h55 |
+| no2 | `Europe/Zurich` | 19h00 | 18h55 |
+
+No no1 utilizou-se a referência anterior. Nos restantes nós verificou-se
+a coerência interna dos documentos. Cada documento forneceu 25 instantes
+para 24 intervalos horários. Nos **120 intervalos meteorológicos** dos
+cinco nós, verificaram-se dez variáveis por intervalo, num total de
+**1 200 valores**, preservando os **419 zeros**. Confirmou-se que a
+nebulosidade corresponde ao início de cada intervalo e a radiação de
+onda curta ao instante seguinte, que descreve a hora anterior.
+
+A amostra confirma a compatibilidade do formato. A regularidade da
+aquisição diária agendada para as 17h32 UTC permanece por confirmar.
+Os 120 intervalos meteorológicos não representam 120 pares de avaliação
+energética. Não foram utilizadas leituras energéticas reais nem houve
+treino ou cálculo de métricas de previsão. O Random Forest v1 permaneceu
+inalterado, com os preditores `hora_local` e `energia_media_mesma_hora_mWh`.
+No no5, o âmbito energético continua a ser o total da iluminação
+dos dois LEDs.
+
 ## 6. Decisões técnicas
 
 - Usar ficheiros locais enquanto a integração definitiva não existe.
@@ -1651,19 +1992,16 @@ A versão de pytest identifica apenas o ambiente de testes.
 
 | Responsável | Informação ou entrega necessária |
 |---|---|
-| Luís — servidor | Consulta de histórico por nó e período, autenticação e significado dos horários |
+| Luís — servidor | Histórico por nó e período, autenticação, significado dos horários, receção e consulta de previsões |
 | Ricardo — base de dados | Estrutura e unidades dos dados energéticos e das previsões |
 | Grupo — hardware | Medições ou estimativas calibradas de consumo e registo das mudanças de sensores |
 | Francisco — dashboard | Horizonte das previsões e dados necessários para apresentação |
-| Diego — IA | Preparação, baseline, treino, avaliação temporal, persistência experimental, testes e formato proposto dos resultados |
+| Diego — IA | Preparação, baseline, treino, avaliação temporal, persistência experimental, verificação da configuração, geração em memória, testes, conversão dos resultados e envio simulado |
 
 A aquisição do histórico pela IA já utiliza a API, sem ligação direta
-ao MySQL. A persistência local conserva o modelo ajustado. O envio
-de previsões à API (RF-IA-10) e a apresentação no dashboard
-continuam pendentes.
+ao MySQL. A persistência local conserva o modelo ajustado.
 
-O endpoint de envio, a autenticação e o formato final do JSON ainda
-serão acordados com os responsáveis. A [proposta de contrato](contrato_previsoes.md)
+A [proposta de contrato](contrato_previsoes.md)
 usa `intervalos[].energia_prevista` em Wh. Para o Random Forest por
 divisão, `converter_previsoes.py` divide `previsoes[].energia_prevista_mWh`
 por 1 000. Valida a sequência UTC de 23, 24 ou 25 horas, preserva o zero
@@ -1691,9 +2029,50 @@ suprimiu o total. O ensaio identificou dois cuidados para a integração.
 - Distinguir as duas ocorrências da 01h na mudança de hora em Lisboa.
   O painel manteve os dois intervalos, ambos com a legenda `01:00`.
 
-Luís já disponibilizou uma exportação TSV com 118 492 registos.
-Esta entrega permite trabalhar localmente, mas não comprova que
-a BD definitiva ou a API de previsões estejam concluídas.
+Luís já disponibilizou uma exportação TSV com 118 492 registos
+para análise local.
+
+#### Integração com o servidor
+
+O coordenador confirmou a implementação de `previsoes.php` na branch
+`main`, revisão `be5d1c98767d9825835766d12ff26b32584299d3`.
+
+- **Envio.** O `POST` recebe a emissão em JSON com energia em Wh e
+  exige a chave de administrador no cabeçalho `X-Chave`. Em caso de
+  sucesso, a resposta HTTP 200 contém `id_emissao` e o campo `estado`
+  com o valor `guardada` ou `repetida`. O servidor conserva o histórico
+  das emissões distintas. Repetir um `id_emissao` mantém a emissão
+  original sem a duplicar. O servidor não compara os conteúdos das
+  duas emissões. A resposta `repetida` confirma apenas a existência
+  do identificador.
+- **Consulta.** O `GET` por `no_id` e `divisao` aceita a chave de leitura
+  ou de administrador. O servidor seleciona a data-alvo mais recente
+  e devolve a última emissão para essa data.
+
+Em 29/12/2026, o responsável do servidor registou os
+[testes T61 a T66](https://github.com/LCarvalhoIADE/smartlight_ai/blob/be5d1c98767d9825835766d12ff26b32584299d3/backend/TESTES.md#L68-L73).
+
+| Testes do servidor | Resultado observado |
+|---|---|
+| T61 | O `POST` com a chave de leitura foi recusado (403). |
+| T62 e T63 | O servidor guardou uma emissão de teste com 24 intervalos e reconheceu a repetição (200 em ambos os pedidos). |
+| T64 e T65 | O `GET` devolveu os 24 intervalos da emissão guardada e respondeu 404 para uma divisão sem previsão. |
+| T66 | O servidor recusou uma energia prevista negativa (422). |
+
+Estes testes verificam o endpoint com dados de teste. Nos passos 6.2
+e 6.6, a IA simulou o pedido e a confirmação em memória. A revisão de
+`backend/public/previsoes.php` e `database/schema.sql` confirmou o uso
+de `INSERT IGNORE` com uma chave única em `id_emissao`. O servidor
+não usa o marcador fictício para impedir a gravação. Os exemplos devem
+permanecer no transporte simulado. Faltam verificar a geração com a
+configuração real, o envio autenticado pela IA (RF-IA-10) e a leitura
+no dashboard. Os testes do servidor e a verificação manual do passo 6.1
+ficam fora da contagem dos testes automáticos da IA.
+
+Está prevista a execução da IA num contentor Docker independente da
+stack da API, com limite de memória e montagem de `ai/data/raw` apenas
+para leitura. A implementação e a validação do dimensionamento deste
+contentor ficam para uma etapa posterior.
 
 ### Confirmações entretanto obtidas
 
@@ -1712,6 +2091,16 @@ a BD definitiva ou a API de previsões estejam concluídas.
 - O Luís confirmou instalação do INA219 e LD2410C em 01/11,
   aproximadamente às 13h. Foi adotado 02–08/11 como intervalo
   de estabilidade física reportada, sem inventar a hora da transição.
+- Em 29/12/2026, o responsável do no1 confirmou que não houve alterações
+  físicas nem de firmware desde 16/12 até ao momento dessa comunicação.
+  A confirmação ficou registada sem alterar os ficheiros de configuração.
+- Posteriormente, o responsável do no1 confirmou que a configuração
+  física atual pode ser considerada ativa até comunicar uma alteração.
+  Comprometeu-se a avisar antecipadamente de mudanças de hardware ou
+  firmware que possam afetar as medições e a indicar a data de início
+  das alterações que afetem recolhas já realizadas. Esta confirmação
+  não fixa instantes exatos de ativação ou verificação, não prolonga os
+  períodos históricos e não confere aprovação operacional ao modelo.
 - A estrutura dos alvos energéticos já está implementada,
   com energia em mWh e Wh, cobertura, origem e referências.
 - O no3 dispõe de entradas e alvos associados com configuração
@@ -1727,16 +2116,37 @@ a BD definitiva ou a API de previsões estejam concluídas.
 - Completar regras físicas e unidades por configuração,
   quando ainda não demonstradas, e esclarecer luz_pct quando necessário.
 - Manter o registo de mudanças de localização e hardware.
-- Verificar os históricos e a configuração do no1 a partir de 16/12.
-  No inventário local de 26/12, as leituras e a confirmação da
-  configuração terminavam em 15/12/2026.
+- Verificar os históricos do no1 a partir de 16/12 e a configuração
+  aplicável aos pontos utilizados. No inventário local de 26/12, as
+  leituras e a confirmação então disponível terminavam em 15/12/2026.
 - No no4, confirmar o período de estabilidade e a potência de referência.
 - No no5, confirmar a interpretação final de led_pct e validar
   a integração do âmbito total no dataset, se autorizada.
 - Definir critérios de suficiência dos dados e de aceitação do MAE
   e da cobertura para utilização operacional.
-- Acordar o contrato de disponibilização das previsões à API
-  e ao dashboard.
+- No passo 6.7, criar e validar a declaração operacional estruturada
+  do no1 a partir da confirmação do responsável. Verificar tecnicamente
+  a continuidade com o registo histórico para os pontos necessários.
+  A idade máxima da verificação continua obrigatória. A sua duração e
+  a tolerância operacional ainda carecem de acordo. Verificar também
+  a sincronização do relógio.
+- Verificar se o servidor aceita uma emissão operacional da IA e
+  comparar o identificador, a data-alvo e os intervalos devolvidos
+  pelo `GET` com os da emissão enviada e com o que aparece no dashboard.
+
+Ficaram em aberto na revisão do passo 6.6.1 as seguintes questões.
+
+- **REV-04.** Como assegurar a mesma tolerância na geração, conversão e
+  entrega, dado que cada chamada recebe o seu próprio valor?
+- **REV-05.** Como garantir o tempo limite e controlar o transporte
+  real? A função simulada é de confiança e recebe o limite no pedido,
+  sem interrupção automática da execução.
+- **REV-06.** Como validar os campos de publicação por um esquema
+  explícito? A verificação atual procura `publica` nos nomes dos campos
+  adicionais do dia e da auditoria.
+- **REV-08.** Como alinhar a proposta de contrato 0.1 com o servidor
+  já implementado, incluindo a autenticação, as respostas e o tratamento
+  de um `id_emissao` repetido?
 
 A referência de 18,5 mW por LED no no2 é assumida,
 baseada no teste de referência do no1, e não constitui calibração
@@ -1753,12 +2163,14 @@ A referência de 17,9 mW do no3 permanece igualmente assumida.
 | Previsões negativas | Preservar os valores na avaliação experimental e definir uma política de não negatividade para utilização operacional |
 | Disponibilidade e precisão dos dados energéticos | Ampliar o histórico do no1, documentar a tensão assumida e validar as estimativas dos restantes nós |
 | Falhas de recolha | Medir intervalos e sinalizar períodos incompletos |
+| Regularidade das aquisições ECMWF | Confirmar a recolha diária das 17h32 UTC por nó e dia-alvo. Preservar as falhas sem as preencher com recuperações retrospetivas |
 | Mudanças de sensores | Registar datas e distinguir os períodos de recolha |
 | Diferenças de fusos horários | Uniformizar instantes em UTC |
 | Uso de informação futura no treino ou avaliação | Respeitar os cortes históricos, produzir previsões antes da associação dos alvos e manter o teste reservado separado da validação |
 | Reutilização de períodos já observados | Reservar novos dias de teste para experiências posteriores |
 | Artefacto de origem desconhecida ou incompatível | Usar apenas ficheiros de origem confiável, verificar a integridade antes do carregamento e validar versões, contexto e preditores |
-| Contrato de envio das previsões por acordar | Definir a interface da API com os responsáveis pela integração |
+| Publicação de exemplos ou de emissões antigas | Restringir os exemplos a `TransporteSimulado`. Verificar as duas proibições de publicação, a natureza, a data-alvo, o identificador e a hora efetiva de entrega |
+| Integração da IA com o servidor por validar | Verificar o envio real e a correspondência entre a emissão enviada, a consultada e a apresentada no dashboard, incluindo o caso `repetida` |
 
 ### Limitações do estado atual
 
@@ -1768,9 +2180,22 @@ A referência de 17,9 mW do no3 permanece igualmente assumida.
 - O ajuste guardado não usa meteorologia nem presença histórica como
   preditores. A equivalência das previsões após recuperação não demonstra
   adequação operacional.
-- A aprovação operacional, o treino automático, a geração operacional
-  de previsões, a publicação na API e a integração com o dashboard
-  continuam pendentes.
+- O gerador local classifica a emissão como `reproducao_retrospetiva`
+  se a criação do modelo ou o fim do cálculo forem posteriores ao
+  instante nominal. A outra classificação é `simulacao_local`. Nenhuma
+  autoriza a publicação de previsões reais.
+- No percurso local, o registo histórico tem de abranger a emissão
+  das 20h e os pontos de apoio utilizados, mesmo com corte às 19h55.
+  No percurso operacional, a confirmação retrospetiva permanece no
+  treino e a declaração ativa é verificada na emissão e na conclusão.
+- O conversor verifica a coerência da auditoria recebida. A saída do
+  gerador não contém os históricos nem uma segunda assinatura independente
+  que permita voltar a comprovar a identidade física. Uma alteração
+  externa à declaração fornecida em memória exige nova consulta à fonte.
+- A simulação exige uma função de teste de confiança. A natureza declarada
+  pelo gerador não comprova por si só a origem sintética dos dados.
+  A aprovação operacional, o treino automático, o envio real pela IA
+  e a validação no dashboard continuam pendentes.
 - Alvos completos não garantem entradas históricas suficientes.
 - Uma potência assumida não equivale a uma potência calibrada.
 - A confirmação retrospetiva de hardware é informação de controlo,
@@ -1782,6 +2207,9 @@ A referência de 17,9 mW do no3 permanece igualmente assumida.
   transições rápidas podem não estar totalmente representadas.
 - A atualidade da aquisição meteorológica não comprova a idade
   da execução do modelo meteorológico.
+- A validação do formato ECMWF nos cinco nós não demonstra um ganho
+  preditivo. É necessário comparar as cinco séries nas mesmas horas
+  com alvos energéticos válidos.
 - O âmbito elétrico deve permanecer explícito: no no5, o valor
   transportado pela sala representa dois LEDs.
 - O histórico da maquete não deve ser misturado automaticamente
@@ -1922,10 +2350,10 @@ como testes inéditos.
 
 ### Trabalho posterior da Fase 2
 
-1. Validar o formato e a cobertura das recolhas automáticas ECMWF
-   reais. Reservar dias inéditos para avaliar a experiência do passo 5
-   com dados reais, mantendo o modelo v1 separado. Registar a cobertura,
-   as exclusões, o MAE e os ganhos globais e por hora local.
+1. Confirmar a regularidade e a cobertura das aquisições automáticas
+   ECMWF das 17h32 UTC. Reservar dias inéditos para avaliar a experiência
+   do passo 5 com dados reais, mantendo o modelo v1 separado. Registar
+   a cobertura, as exclusões, o MAE e os ganhos globais e por hora local.
 2. Avaliar a generalização com novos períodos de teste e outras
    instalações, respeitando a configuração e o âmbito elétrico de cada nó.
 3. Numa experiência posterior, estudar a presença histórica como a duração
@@ -1933,6 +2361,10 @@ como testes inéditos.
    A proporção de leituras com presença da agregação inicial não mede
    essa duração.
 4. Definir os critérios de aprovação e a política de não negatividade.
-   Preparar a geração operacional de previsões e o treino automático.
-5. Acordar o contrato de integração, enviar as previsões à API (RF-IA-10)
-   e disponibilizá-las no dashboard.
+   Após validar a declaração real e acordar os prazos, verificar a geração
+   diária com o modelo guardado, sem publicação. Medir a duração e os recursos
+   necessários no ambiente previsto. Reservar o treino automático para
+   uma etapa posterior.
+5. Validar o dimensionamento do contentor Docker previsto para a IA,
+   implementar o envio autenticado para `previsoes.php` (RF-IA-10)
+   e verificar a consulta e a apresentação das previsões no dashboard.
